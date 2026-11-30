@@ -1,0 +1,31 @@
+%% CSC 59866 prototype architecture - editable Mermaid source.
+%% Render: npx -y @mermaid-js/mermaid-cli -i architecture_overview.mmd -o architecture_overview.svg
+flowchart TB
+    subgraph DIST["DISTRIBUTED PART - two independent participants + failable channel (simulated)"]
+        OP["Grid operator service<br/>SIMULATED software module<br/>decides whether to issue a power budget (MW)"]
+        CH["Budget message channel<br/>SIMULATED channel (not a real protocol stack)<br/>carries {budget_mw, seq_number, timestamp}<br/>configurable delay / loss"]
+        SC["Workload scheduler<br/>SIMULATED software module<br/>decides which queued jobs to admit<br/>under latest received budget"]
+        AD["Admitted power P_admitted(t)"]
+        OP -->|"budget message"| CH
+        CH -->|"deliver / drop"| SC
+        SC -->|"admit jobs"| AD
+        CH -.->|"dropped messages (loss probability)"| DROP([" "])
+    end
+
+    RUN["Scenario runner<br/>BUILT - parses config, coordinates run, writes artifacts"]
+
+    subgraph ELEC["ELECTRICAL PART - one Python process (NumPy/SciPy ODE solve)"]
+        LS["Load-step generator<br/>BUILT - P_load(t): 40 MW base + 20 MW step at t=2 s"]
+        CV["Reduced converter + storage model<br/>BUILT + SIMULATED - cycle-averaged, not switching-level<br/>states: i_g, v_pcc, i_c, v_dc, integrator"]
+        GR["SMIB grid model<br/>BUILT + SIMULATED - single-machine infinite bus<br/>Thevenin source + line impedance"]
+        ZIP["ZIP baseline<br/>BUILT + SIMULATED - static constant-power reference"]
+        MT["Metrics + artifacts<br/>BUILT - peak dV, settling time, energy balance,<br/>exceedance, queue delay -> CSV/JSON"]
+        LS -->|"P_load(t)"| CV
+        LS -.->|"same step input"| ZIP
+        CV -->|"converter demand"| GR
+        GR -->|"V_pcc(t), P_grid(t)"| MT
+        ZIP -->|"V_pcc,zip(t)"| MT
+    end
+
+    AD -.->|"admitted power caps P_load(t)"| LS
+    RUN --> ELEC
