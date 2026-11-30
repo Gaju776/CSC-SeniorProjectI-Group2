@@ -830,17 +830,21 @@ All tests below are **planned**. None has been run, and the expected results wer
 | 11/16/2026 | Wrote Section 2 (requirements, examples, assumptions, constraints) and drafted Section 3 (scheduled batch versus per-document pipeline) | Assignment 2 |
 | 11/22/2026 | Revised Sections 1 to 3 in response to feedback (see the table below); named the sources; added F5 | Assignment 1 and 2 feedback |
 | 11/22/2026 | Completed Section 3 with a selection and two decision records; wrote Sections 4 and 5; began Section 9 with the smallest path and a feasibility experiment; added Figure 2 | Assignment 3 |
+| 11/30/2026 | Resolved the four open interface details in Section 5.5: the pending record is written before the model call, at most 3 attempts, all outputs kept, and text-only results when the newest version has no AI output | These details had to be settled before the data and algorithm could be written |
+| 11/30/2026 | Wrote Section 6 (records, relationships, ownership, rules), Section 7 (pseudocode and sequences), Section 8 (failures and misuse), and Section 10 (test plan and baseline); refined Section 9 with dependencies; drafted Section 11; added Figures 3 to 5 | Assignment 4 |
 
 ### Response to feedback
 
+Assignment 3 has not been graded yet, so there is no new instructor feedback this week. The table below shows the responses to Assignment 1 and 2 feedback.
+
 | Feedback | What changed | Where | Status |
 |---|---|---|---|
-| C1 conflicted with keeping outputs from several models for one document version (Assignment 2) | Defined an output identity; C1 now counts identities; added Decision 2 | 2.1, 3.6 | Done |
-| Add a mixed-version retry example (Assignment 2) | Added D7 version 2 with M1, then M2 with a timeout and retry | 2.3, 5.4 | Done |
-| Q1 needed a pass rule for its three runs (Assignment 2) | The median overhead must be at most 25%, and no run may fail | 2.1 | Done |
+| C1 conflicted with keeping outputs from several models for one document version (Assignment 2) | Defined an output identity; C1 now counts identities; added Decision 2 | 2.1, 3.6, 6.5 | Done |
+| Add a mixed-version retry example (Assignment 2) | Added D7 version 2 with M1, then M2 with a timeout and retry; now traced in a sequence diagram and test T3 | 2.3, 5.4, 7.3, 10.1 | Done |
+| Q1 needed a pass rule for its three runs (Assignment 2) | The median overhead must be at most 25%, and no run may fail; measurement method defined | 2.1, 10.2 | Done |
 | The comparison mixed scheduling with record granularity (Assignment 2) | Reframed around granularity and limited the conclusions to the two configurations | 3.1, 3.4 | Done |
 | Name the two sources (Assignments 1 and 2) | Wikipedia revisions and eCFR versions, saved as a fixture | 1.8, 2.4 | Done |
-| Define the minimum provenance fields (Assignment 1) | Added the field list | 5.3 | Done |
+| Define the minimum provenance fields (Assignment 1) | Added the field list, now expanded into full records | 5.3, 6.1 | Done |
 | The staff workflow was assumed (Assignments 1 and 2) | Added a concrete staff task, labeled as assumed | 1.2 | Done; still unconfirmed with a real staff member |
 | Evidence of how often the failure happens in practice (Assignment 1) | Stated that the prototype shows the failure in a controlled setup only, and that results are synthetic | 1.6 | Unresolved: no operator account or real pipeline example is available |
 | Diagram paths missing in the reviewed version (Assignment 2) | Image files to be committed at the paths the document uses | 1.3, 4.2 | In progress |
@@ -849,8 +853,9 @@ All tests below are **planned**. None has been run, and the expected results wer
 
 ### Open questions
 
+- If a pending record is never finished by any retry, should it stay pending forever or be marked abandoned after a time limit?
 - When one document version has AI outputs from several models or prompts, should search show only the active one, or let staff ask for a specific one?
-- What should search show when the newest document version has no complete AI output yet?
+- *Resolved:* what search shows when the newest document version has no complete AI output. It shows the newest text with no AI fields (Section 5.5).
 - *Resolved:* what counts as a new document version. It is the source's own version identifier, with a content hash to catch unchanged text (Section 2 and F1).
 - *Resolved:* what must be saved so a retry neither repeats nor drops a document. This is correctness rule C1, now based on output identity.
 
