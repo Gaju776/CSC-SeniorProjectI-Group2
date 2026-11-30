@@ -374,12 +374,16 @@ Assignment 1 feedback asked for the minimum fields a record must hold. Section 6
 
 **Invalid output.** The model returns "next spring" for an effective date. The type check rejects it, the record is marked failed with that reason after the allowed attempts, and no fields are indexed for it.
 
-### 5.5 Still being worked out
+### 5.5 Interface details
 
-- Whether the pending record is written before the model call, so a crash during the call leaves a trace, or only after it. This affects C1 and will be settled with the algorithm in Assignment 4.
-- The number of retry attempts and the wait between them.
-- The full record layout and how long old outputs are kept, which belong to Section 6.
-- What search shows when the newest document version has no complete AI output yet: the older complete output, or the text alone.
+-The four items left open in Assignment 3 are now decided. Sections 6 and 7 use these decisions.
+
+| Open item | Decision | Reason |
+|---|---|---|
+| When the pending record is written | Before the model call. The extractor saves the identity as pending, then calls the model | If the worker crashes during the call, the pending record is left behind, so the retry knows that identity was started and not finished. Without it, a crash during the call leaves no trace at all |
+| Retry attempts and waits | At most 3 attempts per identity, waiting 10 seconds before the second and 20 seconds before the third. After the third failure the record is marked failed with the last reason | A small, bounded retry keeps a broken model call from looping forever, and the growing wait gives a busy model service time to recover |
+| How long old outputs are kept | Every output is kept for the length of the project; nothing is deleted | The project's question depends on history surviving, and 100 documents with a few model versions is small enough to keep everything. A deletion rule is deferred to Semester II |
+| What search shows when the newest version has no complete AI output | The newest version's text, with no AI fields and a note that fields exist for an older version | Showing the older version's fields next to the newer text would attach fields to text they were not extracted from, which breaks C2 |
 
 ## 6 Data structure design
 
