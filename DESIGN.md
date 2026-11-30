@@ -386,11 +386,11 @@ ADMIT_QUEUED_JOBS(scheduler, now)
 5. The ODE integrates `P_load(t)` capped by admitted power; traces saved.
 6. Metrics computed; artifacts written; status `ok`.
 
-##### Sequence diagram — message delivery and admission (normal and dropped cases)
+##### Operation flow — `deliver_budget_and_admit` (linked to F4)
 
-![Sequence diagram: operator sends a budget message to the channel; if delivered and the sequence number is newer, the scheduler accepts it and admits jobs within budget; if dropped or stale, the scheduler keeps the previous budget and exceedance versus ground truth grows](images/budget_sequence.svg)
+![Flowchart of the budget-delivery operation: the operator issues a message; the channel applies delay and a loss draw; a dropped message means no delivery; a delivered message is ignored if its sequence number is stale, otherwise accepted as the latest budget; the scheduler then admits queued jobs up to the current budget and accumulates exceedance and queue delay into the scheduler report](images/budget_flow.svg)
 
-*Figure 3. Sequence diagram for `deliver_budget_and_admit` (rendered from `evidence/budget_sequence.mmd`). The `alt` branch shows the two outcomes: fresh delivery updates `latest_accepted` and admits jobs; a dropped or stale message leaves the scheduler on its previous budget while exceedance accumulates.*
+*Figure 3. Operation flow for `deliver_budget_and_admit`, rendered from `evidence/budget_flow.mmd`. Read left to right: the only way the scheduler's budget improves is a delivered message with a newer `sequence_number`; every other path — dropped, stale, duplicate — leaves it on the previous budget, and exceedance versus the ground-truth budget plus queue delay are accumulated either way and reported.*
 
 ##### Interrupted sequence — message dropped mid-run
 
@@ -615,7 +615,7 @@ Each entry links to the specific work (paper, standard, report, or documentation
 * **Architecture Diagram (Figure 2):** `images/architecture_overview.svg` — Context and main-running-parts view rendered from the editable Mermaid source `evidence/architecture_overview.mmd` (re-render with `npx -y @mermaid-js/mermaid-cli -i evidence/architecture_overview.mmd -o images/architecture_overview.svg`). An earlier PNG version (`images/architecture_overview.png`, generator `evidence/make_architecture_diagram.py`) is kept as a fallback for viewers that do not render SVG.
 * **Feasibility spike (Section 9 evidence):** `evidence/feasibility_step.py` — averaged converter+storage + SMIB grid step-response script; recorded output quoted in Section 9.
 * **Impedance sketch (supporting, later sections):** `images/impedance_resonance.svg` — Editable sketch of overlapping source/load impedance magnitudes and phase for the deferred impedance-ratio discussion.
-* **Sequence Diagram (Figure 3):** `images/budget_sequence.svg` — Rendered from editable Mermaid source `evidence/budget_sequence.mmd` (re-render with `npx -y @mermaid-js/mermaid-cli -i evidence/budget_sequence.mmd -o images/budget_sequence.svg`). A static image is used instead of an inline Mermaid block because client-side Mermaid rendering loads slowly on GitHub.
+* **Operation Flow Diagram (Figure 3):** `images/budget_flow.svg` — Rendered from editable Mermaid source `evidence/budget_flow.mmd` (re-render with `npx -y @mermaid-js/mermaid-cli -i evidence/budget_flow.mmd -o images/budget_flow.svg`). A static image is used instead of an inline Mermaid block because client-side Mermaid rendering loads slowly on GitHub.
 
 ##### Final document check
 * [ ] Terms and examples make the project understandable to a beginner.
