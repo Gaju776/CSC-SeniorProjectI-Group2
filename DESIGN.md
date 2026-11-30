@@ -109,11 +109,15 @@ Airflow's Common AI provider offers a third relevant approach for the AI step. I
 
 ### 1.8 Scope
 
-The prototype uses two public sources with one search task. I have not picked the sources yet; they need to be public, change over time, and hold no personal information. The question is which details each processed document and each AI output must carry (likely candidates are its source address, document version, processing version including the model and prompt, and whether processing finished) for every result to stay traceable after one document changes and one processing step is interrupted on purpose and retried. The prototype passes if every result and every AI-extracted field names its correct document version and processing version, with nothing missing or repeated.
+### 1.8 Scope
+
+The prototype uses two public sources with one search task. The sources are Wikipedia articles, where every edit gets a revision ID, and sections of the Electronic Code of Federal Regulations (eCFR), which keeps dated versions of each regulation [8], [9]. Both keep their history, so an edit can be tested without changing a live site: the fixture holds an older and a newer version of each chosen page, and switching from one to the other stands in for an edit. The fixture is a saved snapshot of about 100 documents split between the two sources, so every test run starts from the same input. The search task is a keyword search that can also filter by an extracted field, such as all documents that give a particular effective date.
+
+The question is which details each processed document and each AI output must carry for every result to stay traceable after one document changes and one processing step is interrupted on purpose and retried. Section 5.3 lists the minimum fields, and Section 6 defines the full records. The prototype passes if every result and every AI-extracted field names its correct document version and processing version, with nothing missing or repeated.
 
 | Six-week prototype | Semester II | Not part of this project |
 |---|---|---|
-| Two public sources, one search task | Interruptions at more points in the pipeline | Search quality or ranking |
+| Two public sources (Wikipedia, eCFR), one search task | Interruptions at more points in the pipeline | Search quality or ranking |
 | One AI extraction step whose fields record the model, prompt, and document version | AI-written answers that cite the document versions they used, and human review of AI output | Training or fine-tuning models, or judging how accurate the AI output is |
 | One document edited at its source | Sources that change repeatedly | A user interface beyond the command line |
 | One processing step interrupted and retried | A lookup that shows the full trail for any result | More than two sources, private data, large scale |
