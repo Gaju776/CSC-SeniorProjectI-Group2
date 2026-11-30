@@ -799,7 +799,25 @@ All tests below are **planned**. None has been run, and the expected results wer
 
 ## 11 Operation maintenance and future work
 
-Not yet written. Drafted in Assignment 4 and finished in Assignment 6 (December 11), including Semester II milestones.
+*Draft for Assignment 4. Startup and recovery instructions follow in Assignment 5, and the future change and Semester II milestones in Assignment 6.*
+
+### 11.1 Main risks
+
+| Risk | Early sign | Response or fallback |
+|---|---|---|
+| Per-output records make the pipeline too slow (Q1) | The candidate's median run time is well over 25% above the baseline | Batch several record writes into one transaction; if still too slow, reconsider Decision 1 |
+| A local model is too slow or too weak on my laptop | Model calls regularly hit the 60-second timeout | Switch to a hosted model through an API key, which changes only the Airflow connection |
+| The Common AI provider or Airflow changes in a way that breaks the extract task | Errors after an upgrade | Pin the versions used and record them with every test result |
+| The uniqueness rule does not behave as expected (feasibility experiment) | Duplicate identities appear in the 9.2 experiment | Move the skip check into the task code before writing, as Section 9.2 describes |
+| Pending records stay pending forever if the pipeline stops for good | Old pending records with no recent attempts | Open question: mark them abandoned after a time limit, or list them for the operator |
+| Storage grows with every model or prompt change | The provenance file grows quickly between runs | Fine at 100 documents; a deletion rule is deferred to Semester II (Section 5.5) |
+
+### 11.2 Maintenance considerations
+
+- **Changing the cleaning code, model, or prompt** always needs a new version name. A new name creates new identities, so old outputs stay untouched (C2). Reusing a name is caught by the prompt hash check for prompts (Section 8, M1), but not yet for cleaning code, so the cleaning version must be changed by hand.
+- **Rebuilding the search index** is safe at any time, because it is derived from the provenance store (Section 6.3).
+- **Diagnosing a failed run:** Airflow's task log shows which identities failed and why, and the provenance store shows each identity's status and attempt count.
+- **Versions to record:** Airflow, the Common AI provider, Python, SQLite, and the model, since a change to any of them can change results.
 
 ## 12 Revision history and references
 
