@@ -1,6 +1,6 @@
 # Source-Version Traceability for Search Over Changing Public Documents
 
-Mohammed Miad · CSC 59866 · Problem A09 · Assignment 2
+Mohammed Miad · CSC 59866 · Problem A09 · Assignment 4
 
 ## Progress note
 
@@ -727,7 +727,68 @@ Limits. This runs in a single process with no real crash and no Airflow. It test
 
 ## 10 Testing and verification
 
-Not yet written. Test plans are due with Assignment 4 (November 27); results with Assignments 5 and 6.
+All tests below are **planned**. None has been run, and the expected results were written before running. The adverse test (T2) will be demonstrated in Assignment 5. Each test starts from a clean provenance store and the same saved fixture, and records the code revision and settings used.
+
+### 10.1 Test specifications
+
+**T1. Normal run (F1 to F4)**
+- **Setup:** fixture with one Wikipedia article, document D17, with an older and a newer revision; settings clean-0.3, model-a, extract-v1.
+- **Input and procedure:** run the pipeline on the older revision, then search for its effective date.
+- **Expected result:** one document version record, one complete cleaned-text record, one complete AI output record with fields, and one index entry. The search result names the source address, revision, collection time, cleaning version, model, and prompt, all matching the stored records.
+- **How I check it:** query the provenance store and compare the search output with the records.
+- **Limits:** one document and no failures; it shows that the parts connect, not that retries are safe.
+
+**T2. Crash and retry (C1), the selected adverse scenario**
+- **Setup:** 100-document fixture; failure injector set to stop the clean step after item 50.
+- **Input and procedure:** run the pipeline. After the clean step fails, record the cleaned-text identities and their statuses. Let Airflow retry the task, then record them again.
+- **Expected result:** before the retry, 50 complete records and at most one pending. After the retry, exactly 100 complete records, each identity appearing once, with no identity missing.
+- **How I check it:** count records per identity and compare the list with the 100 expected identities. Save the counts, the identity lists, and the Airflow task log in `evidence/`.
+- **Limits:** one crash point in one step. It does not show that every possible crash point is safe.
+
+**T3. Model timeout and mixed-version retry (C1, C2, F5)**
+- **Setup:** document D7 version 2 already has a complete output from model M1. Settings changed to M2. The failure injector forces the first M2 call to time out.
+- **Input and procedure:** run the AI extract step, then let it retry.
+- **Expected result:** after the timeout, the M2 identity is pending with one attempt and no fields. After the retry, it is complete with two attempts. There is exactly one M2 record and one M1 record for D7 version 2, and the M1 record is unchanged. Search returns the M2 output.
+- **How I check it:** read both AI output records before and after, and compare the M1 record's fields and timestamps.
+- **Limits:** the timeout is simulated, not a real slow model.
+
+**T4. Source edit and model change keep history (C2, F1)**
+- **Setup:** T1 completed on D17's older revision.
+- **Input and procedure:** collect the newer revision and run the pipeline, then change the model and run it again.
+- **Expected result:** the older revision's records are unchanged. New records exist for the newer revision, and then for the new model. Search returns the newest revision with the active model, and the older outputs can still be looked up by identity.
+- **How I check it:** compare the older records before and after, field by field.
+- **Limits:** one edit and one model change.
+
+**T5. Prompt edited without a new name (misuse M1)**
+- **Setup:** one complete output with prompt extract-v1.
+- **Input and procedure:** change the prompt's wording but keep the name extract-v1, then run the AI extract step on a new document.
+- **Expected result:** the operation stops with a prompt-mismatch outcome before calling the model, and no new fields are saved under extract-v1.
+- **How I check it:** read the task log and confirm no new AI output record has the changed prompt's text saved under the old name.
+- **Limits:** checks only the hash comparison, not every way a prompt could be misused.
+
+### 10.2 Baseline and measurement method (Q1)
+
+- **Question:** how much extra time do per-output provenance records add?
+- **Baseline:** configuration A from Section 3, one record per run, which overwrites old copies and keeps no per-output records.
+- **Candidate:** configuration B, per-output records, as designed in Sections 6 and 7.
+- **Workload:** the same 100-document fixture, the same cleaning code, the same model and prompt, starting from an empty store each time.
+- **Measurement:** total run time in seconds, from the start of the Airflow run to the end of the index task, taken from the run log (Section 6.1). Model call time is counted in both configurations.
+- **Runs:** three runs of each configuration, all six times reported.
+- **Pass rule:** Q1 passes only if the median overhead of B over A is at most 25% and none of the six runs failed. A failed run counts as a miss, not as a run to drop.
+- **Environment recorded with the results:** laptop model, operating system, Airflow and Python versions, the model used, and whether the model runs locally or as a hosted service.
+- **Limits:** a local laptop with one worker. The model call is likely to dominate the time, so the result says more about record overhead next to a slow model than about record overhead alone.
+
+### 10.3 Requirements to tests
+
+| Requirement | Design | Test | Status |
+|---|---|---|---|
+| F1 Keep earlier versions | Document version record, R1 | T1, T4 | Planned |
+| F2, F3 Record what produced each output | Cleaned text and AI output records | T1 | Planned |
+| F4 Results show provenance | Index entry, search CLI | T1 | Planned |
+| F5 Current output by policy | Index entry, R10 | T3, T4 | Planned |
+| C1 Each identity exactly once | R3, R7, Section 7.1 | T2, T3; feasibility experiment 9.2 | Planned |
+| C2 History never rewritten | R9, new identity per model | T3, T4, T5 | Planned |
+| Q1 Overhead at most 25% | Section 7.1 cost note | Section 10.2 | Planned; target only |
 
 ## 11 Operation maintenance and future work
 
