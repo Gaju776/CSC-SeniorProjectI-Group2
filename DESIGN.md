@@ -2,12 +2,12 @@
 
 **Author:** Dorcas Bwenge Gaju
 **Course:** CSC 59866 Senior Project I, Fall 2026
-**Last updated:** November 22, 2026 (Assignment 3)
-**Status:** Sections 1 to 5 complete; Section 9 started; Sections 6 to 8, 10, and 11 are work to come; Section 12 current.
+**Last updated:** November 30, 2026 (Assignment 4)
+**Status:** Sections 1 to 8 complete; Sections 9 to 11 in progress; Section 12 current.
 
 ## Progress note
 
-**November 22.** This week I selected a solution and designed how its parts work together. I chose per-message authenticated encryption with a separate key for each drone, recorded in two decision records, and placed it in a proxy at each end of the link so the GCS software and autopilot stay unchanged. Sections 4 and 5 now show the context and architecture views, a component table, and the contract for delivering a protected command. For Section 9 I ran a feasibility experiment on replay protection. I learned that a strict counter wrongly rejects late packets and that a restart lets old commands through again, so the design now uses a 64-message window and saved counters. The main unresolved issue is bandwidth: three drones with one flown by hand may exceed the 80% target. Next step: connect the proxies to an autopilot simulator.
+**November 30.** This week I designed the data and the steps behind the protected command. Section 6 defines five records, what each proxy saves, and five rules; the main one is that a counter is never reused or accepted twice, even after a restart. I resolved the open interface details from Section 5: counters are now saved in blocks of 256, and a RESYNC message lets the GCS skip past a restarted drone's saved floor. Section 7 has pseudocode and three sequence diagrams, Section 8 covers four adverse scenarios and three misuse cases, and Section 10 plans five tests against a plain-MAVLink baseline. The main unresolved issue is still bandwidth on a shared radio. Next step: connect the proxies to an autopilot simulator.
 
 ## Open question
 
@@ -340,18 +340,18 @@ Drone-side proxy:  accept(protected_frame)           -> (ACCEPTED, mavlink_frame
 | **Input** | Drone ID (MAVLink system ID, 1 to 3) and one plain MAVLink 2 frame from the GCS software | One protected frame from the link |
 | **Preconditions** | The drone is enrolled (its key is in the key table); the counter file is loaded | This drone's key and counter file are loaded |
 | **Output** | Protected frame: header, counter, encrypted payload, tag, CRC (payload + 32 bytes) | On success, the original plain MAVLink frame, forwarded to the autopilot |
-| **State changes** | Sent counter for that drone increases by 1 and is saved before the frame is sent | Only if the frame passes every check: received counter and window updated and saved. A rejected frame changes nothing. |
-| **Errors** | `UNKNOWN_DRONE`: no key for that ID; nothing is sent and the error is logged | `MALFORMED`: not a valid frame. `NOT_PROTECTED`: plain MAVLink arrived on the link. `REPLAYED`: counter too old or already seen. `AUTH_FAILED`: tag check failed (altered frame or wrong key). Each is logged and nothing is forwarded. |
+| **State changes** | `next_counter` for that drone increases by 1. When it passes `reserved_until`, a new block of 256 is reserved and saved before the frame is sent (Section 6.2) | Only if the frame passes every check: `highest` and `window` are updated, and `restart_floor` is saved when `highest` enters a new block. A rejected frame changes nothing. |
+| **Errors** | `UNKNOWN_DRONE`: no key for that ID. `STORAGE_FAILED`: a new counter block could not be saved. In both cases nothing is sent and the error is logged | `MALFORMED`: not a valid frame. `NOT_PROTECTED`: plain MAVLink arrived on the link. `REPLAYED`: counter too old or already seen. `AUTH_FAILED`: tag check failed (altered frame or wrong key). `UNKNOWN_SENDER`: no key for that system ID. `STORAGE_FAILED`: the new restart floor could not be saved. Each is logged and nothing is forwarded. |
 
 **Successful example (F2).**
 
 ```text
 GCS software -> GCS proxy   COMMAND_LONG RETURN_TO_LAUNCH, target drone 1   (45 bytes, plain)
-GCS proxy                   drone 1 sent counter 1041 -> 1042, saved
+GCS proxy                   drone 1 next_counter 1042; reserved_until 1280, so no save needed
 GCS proxy -> link           header | counter 1042 | encrypted payload | tag | CRC   (65 bytes)
 Drone 1 proxy               counter 1042 is new; tag valid; decrypts
 Drone 1 proxy -> autopilot  original 45-byte COMMAND_LONG; drone switches to return-to-launch
-                            received counter 1042 recorded and saved
+                            highest 1041 -> 1042; restart_floor 1280 already saved
 ```
 
 **Unsuccessful example: replay (C2).**
@@ -370,26 +370,262 @@ Attacker -> link            the same frame with one bit changed in the encrypted
 Drone 1 proxy               tag check fails -> REJECTED, AUTH_FAILED; counter not recorded
 ```
 
-**Still being worked out.**
+**Details resolved this week.**
 
-- How often counters are saved: after every message, or by reserving a block of counters at a time and skipping ahead after a restart (Sections 6 and 7).
-- The key file format and the exact enrollment step for F1.
-- What the drone does after many rejections in a row, so it never flies uncontrolled (Section 8).
-- How many messages per second one proxy can handle before it adds noticeable delay; to be measured in step 6 of Section 9.1.
+- **Counter saving:** counters are reserved and saved in blocks of 256 (Section 6.2), so a restart never reuses or re-accepts a counter.
+- **After a restart:** the restarted proxy sends a protected `RESYNC` message with its saved floor, so the other side skips ahead instead of having its messages rejected (Section 7.4).
+- **Key file and enrollment:** the key record format is R1 in Section 6.1; enrollment writes it on the ground before flight.
+- **Many rejections in a row:** the proxy keeps rejecting and logging; flight safety is left to the autopilot's own link-loss failsafe (Section 8.1).
+
+**Still open:** how many messages per second one proxy can handle before it adds noticeable delay; this is measured in TS5 (Section 10).
 
 ---
 
 ## 6 Data structure design
 
-*Work to come (Assignment 4).* Keys, per-drone records, message counters, and what is saved across a restart.
+### 6.1 Records
+
+Each proxy keeps a small amount of data. The GCS-side proxy keeps one key record, one send record, and one receive record for each drone. Each drone-side proxy keeps the same three records for the GCS.
+
+**R1. Key record** (one per enrolled drone at the GCS; one for the GCS on each drone)
+
+| Field | Type | Sample value | Notes |
+| --- | --- | --- | --- |
+| `peer_sysid` | integer, 1 to 255 | `1` | MAVLink system ID of the other side |
+| `key` | 32 random bytes, stored as hex | `9f3c…a1` (64 hex characters) | Generated once at enrollment |
+| `cipher` | text | `"chacha20poly1305"` | Provisional choice (Section 3.4) |
+| `enrolled_on` | date | `2026-11-28` | Set during enrollment (F1) |
+| `status` | text | `"active"` | `"revoked"` is planned for Semester II |
+
+**R2. Send record** (one per peer, for messages this proxy sends)
+
+| Field | Type | Sample value | Notes |
+| --- | --- | --- | --- |
+| `peer_sysid` | integer | `1` | Links to R1 |
+| `next_counter` | unsigned 32-bit | `1042` | In memory only; the counter for the next frame |
+| `reserved_until` | unsigned 32-bit | `1280` | Saved to disk; counters up to this value may be used |
+
+**R3. Receive record** (one per peer, for messages this proxy receives)
+
+| Field | Type | Sample value | Notes |
+| --- | --- | --- | --- |
+| `peer_sysid` | integer | `255` (the GCS) | Links to R1 |
+| `highest` | unsigned 32-bit | `1042` | In memory; highest counter accepted so far |
+| `window` | 64-bit bitmap | `0b…1011` | In memory; which of the last 64 counters were already accepted |
+| `restart_floor` | unsigned 32-bit | `1280` | Saved to disk; after a restart, any counter at or below it is rejected |
+
+**R4. Protected frame** (only on the link, never saved)
+
+| Part | Size | Sample value | Notes |
+| --- | --- | --- | --- |
+| MAVLink header | 10 bytes | `FD 21 02 00 …` | Readable; covered by the tag. Flag `0x02` marks a protected frame |
+| Counter | 4 bytes | `1042` | Readable; used for the replay check |
+| Encrypted payload | same as the plain payload | 33 bytes for COMMAND_LONG | |
+| Authentication tag | 16 bytes | | Fails if any byte of header or payload changes |
+| CRC | 2 bytes | | MAVLink's normal error check |
+
+The 12-byte nonce is not sent. Both sides rebuild it from the sender's system ID, component ID, and the counter.
+
+**R5. Event log entry** (appended for every rejected frame, F5)
+
+| Field | Type | Sample value |
+| --- | --- | --- |
+| `time` | timestamp | `2026-11-28 14:02:31` |
+| `peer_sysid` | integer | `1` |
+| `counter` | unsigned 32-bit | `1042` |
+| `reason` | text | `"REPLAYED"` |
+
+### 6.2 Relationships, ownership, and persistence
+
+- At the GCS, each R1 key record has exactly one R2 and one R3 record for the same drone. A drone has exactly one of each, for the GCS.
+- Each proxy **owns** its own records. Nothing is shared between machines except the key, which is copied once during enrollment.
+
+| Record | Saved? | Where | When it is written |
+| --- | --- | --- | --- |
+| R1 Key | Yes | `keys.json`, readable only by the operator account | At enrollment |
+| R2 `reserved_until` | Yes | `counters.json` | Before the first counter of a new block is used |
+| R3 `restart_floor` | Yes | `counters.json` | When `highest` moves into a new block |
+| R2 `next_counter`, R3 `highest` and `window` | No | Memory | Every frame |
+| R5 Event log | Yes | `events.log`, append only | Every rejection |
+
+**Counter blocks.** Counters are reserved in blocks of 256 (block size `B = 256`), so the counter file is written once every 256 messages instead of every message. Every write goes to a temporary file that is flushed to disk and then renamed over the old file, so a crash leaves either the old or the new value, never a half-written one.
+
+### 6.3 Rules
+
+| ID | Rule | How it is kept |
+| --- | --- | --- |
+| D1 | Each `peer_sysid` appears once in the key table | Enrollment refuses an ID that already exists |
+| D2 | Each drone has its own random key | Generated with the operating system's secure random source at enrollment |
+| D3 | A counter is **never reused** with the same key, even after a restart (needed for ChaCha20-Poly1305 security [9]) | `next_counter` never passes `reserved_until`; after a restart, sending starts at `reserved_until + 1` |
+| D4 | A counter is **accepted at most once** per sender (protects C2) | The window marks each accepted counter; after a restart, nothing at or below `restart_floor` is accepted |
+| D5 | `restart_floor` is always at least as high as any counter ever accepted | It is set to the end of the block that `highest` is in, and saved before `highest` passes it |
+
+---
 
 ## 7 Algorithm design and execution
 
-*Work to come (Assignment 4).* Pseudocode for protecting and checking a message, with normal and interrupted sequences.
+### 7.1 Pseudocode
+
+```text
+constant B = 256            # counters per reserved block
+constant W = 64             # replay window size
+
+# ---------- startup (both proxies) ----------
+on_start():
+    keys  = load("keys.json")
+    saved = load("counters.json")                  # missing file -> all zeros
+    for each peer in keys:
+        send[peer].next_counter   = saved.reserved_until[peer] + 1
+        send[peer].reserved_until = saved.reserved_until[peer]
+        recv[peer].highest        = saved.restart_floor[peer]
+        recv[peer].window         = all bits set     # treat everything up to the floor as seen
+        recv[peer].restart_floor  = saved.restart_floor[peer]
+    for each peer:
+        send_protected(peer, RESYNC(floor = recv[peer].restart_floor))
+
+# ---------- sending side ----------
+protect(peer, plain_frame):
+    if peer not in keys:            log(peer, "UNKNOWN_DRONE");  return error
+    s = send[peer]
+    c = s.next_counter
+    if c > s.reserved_until:
+        new_limit = s.reserved_until + B
+        if not save_atomically(counters, peer, reserved_until = new_limit):
+            log(peer, "STORAGE_FAILED");  return error     # never send with an unsaved counter
+        s.reserved_until = new_limit
+    s.next_counter = c + 1
+    header = plain_frame.header with flag PROTECTED, length = payload length
+    nonce  = sysid || compid || six zero bytes || c
+    sealed = AEAD_encrypt(keys[peer], nonce, plain_frame.payload, associated_data = header)
+    return header || c || sealed || crc(header || c || sealed)
+
+# ---------- receiving side ----------
+accept(frame):
+    if not valid_mavlink_v2(frame):          return reject("MALFORMED")
+    if not frame.header.flag PROTECTED:      return reject("NOT_PROTECTED")
+    peer = frame.header.sysid;  c = frame.counter
+    if peer not in keys:                     return reject("UNKNOWN_SENDER")
+    lock(recv[peer]):                        # check and record happen together
+        r = recv[peer]
+        if not replay_ok(r, c):              return reject("REPLAYED")
+        plain = AEAD_decrypt(keys[peer], nonce(peer, c), frame.sealed, frame.header)
+        if plain is FAILED:                  return reject("AUTH_FAILED")   # state unchanged
+        if block_end(c) > r.restart_floor:
+            if not save_atomically(counters, peer, restart_floor = block_end(c)):
+                return reject("STORAGE_FAILED")
+            r.restart_floor = block_end(c)
+        record(r, c)                         # update highest and window
+    if plain is RESYNC(floor):               send[peer].next_counter = max(send[peer].next_counter, floor + 1)
+    else:                                    forward(plain)
+
+replay_ok(r, c):
+    if c <= r.highest - W:                            return false   # too old
+    if c > r.highest:                                 return true    # new
+    return r.window bit (r.highest - c) is not set                   # late but unseen
+
+block_end(c):  return ceil(c / B) * B
+```
+
+`reject(reason)` writes an event log entry (R5) and returns `REJECTED, reason` without changing any record.
+
+### 7.2 Normal sequence
+
+```mermaid
+sequenceDiagram
+    participant G as GCS software
+    participant P as GCS proxy
+    participant L as Link
+    participant D as Drone 1 proxy
+    participant A as Autopilot
+    G->>P: COMMAND_LONG return to launch (45 bytes)
+    Note over P: next_counter 1042, reserved_until 1280, no save needed
+    P->>L: protected frame, counter 1042 (65 bytes)
+    L->>D: protected frame, counter 1042
+    Note over D: 1042 is above highest 1041, tag valid, floor 1280 already saved
+    D->>A: original COMMAND_LONG
+    A-->>D: COMMAND_ACK accepted
+    D-->>P: protected ACK, drone counter 5310
+    P-->>G: COMMAND_ACK accepted
+```
+
+### 7.3 Interrupted sequence 1: the acknowledgment is lost
+
+```mermaid
+sequenceDiagram
+    participant G as GCS software
+    participant P as GCS proxy
+    participant D as Drone 1 proxy
+    participant A as Autopilot
+    G->>P: return to launch
+    P->>D: counter 1042
+    D->>A: command (drone switches to return to launch)
+    A-->>D: ACK
+    D--xP: protected ACK lost on the link
+    Note over G: no ACK, GCS software retries (MAVLink confirmation = 1)
+    G->>P: return to launch, retry
+    P->>D: counter 1043 (a new frame, not a replay)
+    D->>A: command (already returning, so nothing changes)
+    A-->>D: ACK
+    D-->>P: protected ACK
+    P-->>G: ACK accepted
+```
+
+The retry is a new message from the GCS software, so it gets a new counter and is accepted. Frame 1042 itself is never accepted twice, so C2 still holds. The command is safe to repeat because the autopilot is already in return-to-launch mode.
+
+### 7.4 Interrupted sequence 2: the drone proxy restarts
+
+```mermaid
+sequenceDiagram
+    participant P as GCS proxy
+    participant D as Drone 1 proxy
+    participant X as Attacker
+    Note over D: had accepted up to 1042, floor 1280 saved, then restarts
+    D->>D: on_start, highest = floor = 1280
+    D->>P: RESYNC floor 1280 (protected, new drone counter)
+    Note over P: next_counter = next_counter jumps from 1043 to 1281
+    X->>D: replay of counter 1042
+    Note over D: 1042 is at or below the floor, REJECTED REPLAYED
+    P->>D: next command, counter 1281
+    Note over D: 1281 is above 1280, accepted
+```
+
+Without the saved floor, the drone would accept the replay of 1042 after the restart (test T9 in Section 9.2). Without RESYNC, the drone would also reject the GCS's next real messages (1043 to 1280) until the GCS passed the floor.
+
+### 7.5 Overlap and retries
+
+- **Two copies of the same frame at once** (a radio duplicate, or a replay sent while the real frame is arriving): the replay check and the update of `highest` and `window` happen inside one lock per sender, so only the first copy can pass. The second sees its bit already set and is rejected as `REPLAYED`.
+- **Frames from different drones at the same time:** each drone has its own records and lock, so they do not block each other.
+- **A frame that fails authentication** never reaches `record()`, so a forged frame with a high counter cannot push `highest` forward and block real messages.
+- **Retries from the GCS software** are new messages with new counters (Section 7.3). The proxy does not try to detect them; MAVLink's `confirmation` field and the autopilot handle repeated commands.
+
+---
 
 ## 8 Failures and security
 
-*Work to come (Assignment 4).* Adverse scenarios (link drop, drone reboot, failed check) and misuse cases. The drone must fall back to safe behavior and never fly uncontrolled.
+### 8.1 Adverse scenarios
+
+| ID | Scenario | What stays saved | What the caller observes | Recovery or response |
+| --- | --- | --- | --- | --- |
+| S1 | **Lost frame or lost acknowledgment** on the radio | All records unchanged on the side that did not receive it | GCS software sees no ACK and retries | Retry gets a new counter and is accepted (Section 7.3); a duplicate copy is rejected as `REPLAYED` and logged |
+| S2 | **Drone proxy restarts** during a flight | `restart_floor` and `reserved_until` in `counters.json`; key file | A short gap in telemetry; old counters are rejected | On startup, counters resume above the saved values and RESYNC moves the GCS past the floor (Section 7.4) |
+| S3 | **Counter file cannot be written** (storage full or damaged) | Last good `counters.json` (atomic write) | Sender: `STORAGE_FAILED` and the frame is not sent. Receiver: the frame is rejected | The proxy stops sending protected frames rather than risk reusing a counter (D3). If commands stop, the autopilot's own link-loss failsafe (for example, return to launch) takes over |
+| S4 | **Link down for a long time**, then back | Nothing changes; no state depends on time | Telemetry stops; autopilot failsafe may trigger | Counters continue where they were; no new handshake is needed. Frames older than the window are rejected, which is correct |
+
+The proxies never control the drone's flight. If protected messages stop for any reason, the autopilot falls back to its normal link-loss behavior, so the drone is never left uncontrolled.
+
+### 8.2 Misuse cases
+
+| ID | Misuse | Response |
+| --- | --- | --- |
+| M1 | **An attacker records a valid command and replays it later**, including right after a drone restart | Rejected as `REPLAYED` by the window or the restart floor (D4, D5). Logged with the counter, so the operator can see repeated attempts |
+| M2 | **An attacker sends many forged frames** with high counters to fill the link or push the counter forward | Each fails authentication and changes nothing (Section 7.5). The log notes them. The radio capacity they use is not prevented; jamming is out of scope |
+| M3 | **An attacker takes the key from a captured drone** and uses it to command another drone | Rejected, because every drone has its own key (D2, test T6). Cutting off the captured drone's key is revocation, planned for Semester II |
+
+### 8.3 Scenario to demonstrate
+
+I will demonstrate **S2, a drone proxy restart**, in Assignment 5: run three simulated drones, restart Drone 1's proxy in the middle of a stream of commands, replay a command captured before the restart, and show that the replay is rejected, the next real command is accepted, and no counter is reused (test TS3 in Section 10).
+
+---
 
 ## 9 Implementation and feasibility
 
@@ -397,15 +633,17 @@ Drone 1 proxy               tag check fails -> REJECTED, AUTH_FAILED; counter no
 
 Each step adds one thing to a path that already runs from end to end.
 
-| Step | What it adds | Status |
-| --- | --- | --- |
-| 1 | Protect and check one command with a fixed test key, in a stand-alone program | Done in the experiment |
-| 2 | Counter and 64-message replay window; event log of rejections | Done in the experiment |
-| 3 | Attack tests T1 to T9 on a simulated link | Done in the experiment (Section 9.2) |
-| 4 | Proxies pass plain MAVLink unchanged between real GCS software and one autopilot simulator | Next |
-| 5 | Turn on protection in the proxies; the GCS controls the drone and a replayed command is rejected | Next |
-| 6 | Three drones with separate keys through the link emulator; measure delay, link use, and proxy throughput | After step 5 |
-| 7 | Save counters to disk; repeat T9 with a real restart | After step 6 |
+| Step | What it adds | Depends on | Status |
+| --- | --- | --- | --- |
+| 1 | Protect and check one command with a fixed test key, in a stand-alone program | | Done in the experiment |
+| 2 | Counter and 64-message replay window; event log of rejections | 1 | Done in the experiment |
+| 3 | Attack tests T1 to T9 on a simulated link | 2 | Done in the experiment (Section 9.2) |
+| 4 | Proxies pass plain MAVLink unchanged between real GCS software and one autopilot simulator | | Next |
+| 5 | Turn on protection in the proxies; key file (R1) and enrollment step | 2, 4 | After step 4 |
+| 6 | Counter blocks saved to `counters.json` (R2, R3), RESYNC on startup | 5 | After step 5 |
+| 7 | Three drones with separate keys through the link emulator; run TS1 to TS5 (Section 10) | 5, 6 | After step 6 |
+
+Steps 4 and 5 are the walking skeleton: one command goes from GCS software to an autopilot through both proxies. Step 6 is the part the correctness rule depends on after a restart.
 
 ### 9.2 Feasibility experiment: can replay protection work on an unreliable link?
 
@@ -434,7 +672,7 @@ I ran this for no protection (A), signing (B), and approach C with a strict coun
 
 **Finding.** Replay protection is feasible, but only with two features I had not planned. A strict counter, like signing's strict timestamp, wrongly rejected 4.7% of valid messages when some arrived late; a 64-message window removed those errors and still rejected every replay. And if the drone forgets its counter on restart, an old command is accepted again. The same problem on the sender side would be worse: a counter that restarts at zero reuses nonces, which breaks ChaCha20-Poly1305 [9].
 
-**Decision.** The design uses a 64-message replay window, and both proxies save their counters before using them (Sections 3.4 and 5.2). Saving counters became a requirement of the key and counter store. How often to save them is still open (Section 5.2).
+**Decision.** The design uses a 64-message replay window, and both proxies save their counters before using them (Sections 3.4 and 5.2). Saving counters became a requirement of the key and counter store. They are now saved in blocks of 256 (Section 6.2).
 
 **Limits.** The link was simulated in software, not a radio; timing was not part of this test; and the restart was simulated by clearing the checker's memory. Step 7 repeats T9 with a real process restart.
 
@@ -451,11 +689,63 @@ C meets Q2 when all drones fly autonomously but not when one is flown by hand, u
 
 ## 10 Testing and verification
 
-*Work to come (Assignment 4).* Test specifications linked to F1 to F5, C1 to C3, Q1, and Q2, with the unprotected baseline. Tests T1 to T9 from Section 9.2 will become part of this suite.
+### 10.1 Test specifications
+
+All tests below are **planned** for the simulator setup in step 7 of Section 9.1. The expected results are written before running them. Tests T4, T8, and T9 from the earlier experiment (Section 9.2) already ran on the stand-alone program and are noted where they apply.
+
+| ID | Checks | Setup and input | Expected result | Status |
+| --- | --- | --- | --- | --- |
+| TS1 | **Normal operation** (F1, F2, F3) | Drone 1 enrolled; GCS sends RETURN_TO_LAUNCH; drone streams telemetry for 60 s | Drone switches mode; GCS receives COMMAND_ACK accepted; 100% of telemetry values at the GCS match those logged by the autopilot; event log empty | Planned |
+| TS2 | **Correctness rule C2** (no command acted on twice) | Capture the protected RETURN_TO_LAUNCH frame. (a) Resend it 30 s later. (b) Send two copies within 1 ms of each other. (c) Restart the GCS proxy, then resend it | (a) and (c): rejected as `REPLAYED`, autopilot receives nothing. (b): exactly one copy forwarded, the other rejected. Each rejection logged | Planned; (a) passed as T4 in the experiment |
+| TS3 | **Adverse scenario S2** (drone proxy restart) | Three drones; one command every 5 s; restart Drone 1's proxy after 30 s; replay a command captured before the restart; continue for 60 s | Replay rejected (`REPLAYED`); after RESYNC, the next real command is accepted; no counter value sent twice by any proxy (checked from a capture of all frames); Drones 2 and 3 unaffected | Planned; demonstrated in Assignment 5. The in-memory version failed as T9 |
+| TS4 | **Altered and forged frames** (C1, M2) | Flip one bit in 100 captured frames; send 100 frames made with a wrong key and high counters | All 200 rejected (`AUTH_FAILED`); the next real command is still accepted, showing `highest` did not move | Planned; single cases passed as T2, T3 |
+| TS5 | **Cost compared with the baseline** (Q1, Q2) | Workload in Section 10.2, run once with protection and once without | Added command delay at most 50 ms at the 95th percentile (Q1); link use below 80% (Q2); results reported for both | Planned |
+
+### 10.2 Baseline and measurement method
+
+- **Baseline:** the same setup with the proxies passing plain MAVLink unchanged (approach A). Every cost is reported as the difference from this baseline.
+- **Workload:** three simulated drones for 10 minutes; each sends its normal telemetry stream; one drone is flown by hand with manual control messages at 20 per second; the GCS sends one command every 5 seconds. Link emulator: 57.6 kbit/s, 10% loss.
+- **Delay (Q1), in milliseconds:** the GCS proxy logs the time each command enters it, and the drone proxy logs the time it forwards the command to the autopilot. Both run on the same computer, so they share one clock. Reported as median and 95th percentile; a command that never arrives counts as a miss.
+- **Link use (Q2), in percent:** the link emulator counts the bytes it carries each second and divides by its capacity (5,760 bytes per second at 57.6 kbit/s, counting 10 bits per byte on a serial link, as in Section 9.3). Reported as the average and the highest one-second value.
+- **Counter writes:** count of writes to `counters.json`, to check that block reservation keeps them to about one per 256 messages.
+
+### 10.3 Requirements and tests
+
+| Requirement | Records (Section 6) | Algorithm (Section 7) | Test |
+| --- | --- | --- | --- |
+| F1 Enroll a drone | R1, rule D1, D2 | `on_start` loads keys | TS1 |
+| F2 Command delivered | R2, R4 | `protect`, `accept`, normal sequence 7.2 | TS1 |
+| F3 Telemetry delivered | R2, R3 | same calls, opposite direction | TS1 |
+| F5 Rejections logged | R5 | `reject` | TS2, TS3, TS4 |
+| C1 No altered or forged command | R4 tag | `AEAD_decrypt` before `record` | TS4 |
+| C2 No command twice | R3, rules D4, D5 | `replay_ok`, lock, restart floor, 7.4 | TS2, TS3 |
+| C3 Content unreadable | R4 | `AEAD_encrypt` | T5 in Section 9.2; repeated in TS1 by capturing the link |
+| Q1 Added delay | | | TS5 |
+| Q2 Link use | R4 size | | TS5 |
 
 ## 11 Operation, maintenance, and future work
 
-*Work to come (Assignments 4 to 6).* Startup, diagnosis, recovery, one likely change, and Semester II milestones.
+### 11.1 Main risks
+
+| Risk | Effect | What I will do |
+| --- | --- | --- |
+| Bandwidth on a shared slow radio (Q2) | Three drones with one flown by hand may pass 80% (Section 9.3) | Measure real telemetry rates in TS5; if needed, lower telemetry rates before changing the frame format |
+| Counter file damaged or not written | Proxy stops sending (S3) | Atomic writes; test by making the file read-only during a run |
+| Mistakes in my own message format | A weakness the tests do not find | Keep all cryptography in the `cryptography` library; follow the nonce rule in RFC 8439 [9]; ask for a review of Sections 6 and 7 |
+| Setting up the autopilot simulator takes longer than planned | Steps 4 to 7 slip | Start with one drone; the stand-alone program can still run all tests on the simulated link |
+
+### 11.2 Maintenance considerations
+
+- **Keys:** `keys.json` must be readable only by the operator. Changing and revoking keys is planned for Semester II, so a lost drone's key stays valid until then.
+- **Message format changes:** the frame has no version field. Any future change must use a new header flag value so old and new proxies can tell frames apart.
+- **Library updates:** the `cryptography` package must be kept up to date for security fixes.
+- **Log size:** `events.log` grows with every rejection and needs to be rotated, especially if an attacker sends many forged frames (M2).
+- **MAVLink changes:** the proxy treats the payload as opaque bytes, so new MAVLink messages need no change to the proxy.
+
+### 11.3 Future work
+
+*Work to come (Assignments 5 and 6).* Startup and diagnosis steps for operators, and Semester II milestones: key changes, revocation, recovery, and tests with 5 to 10 drones.
+
 
 ---
 
@@ -471,6 +761,8 @@ C meets Q2 when all drones fly autonomously but not when one is flown by hand, u
 | November 13, 2026 | Added Section 2 (requirements) and a draft of Section 3 (alternatives). | Assignment 2. |
 | November 22, 2026 | Completed Section 3 with a selection and two decision records; added Sections 4 and 5 with context and architecture views, a component table, and the OP-1 contract; started Section 9 with the implementation path, the replay experiment, and a bandwidth check. | Assignment 3. |
 | November 22, 2026 | Updated the Section 3.2 comparison with measured results; added evidence notes to Q1 and Q2 in Section 2.3. | Keep sections consistent with the experiment. |
+| November 30, 2026 | Added Section 6 (records, persistence, rules), Section 7 (pseudocode, three sequences, overlap), Section 8 (adverse scenarios and misuse cases), Section 10 (test plan, baseline, traceability), and Section 11 (risks and maintenance); refined Section 9.1 with dependencies. | Assignment 4. |
+| November 30, 2026 | Resolved the Section 5.2 open items: counter blocks, RESYNC after restart, key record format, new `STORAGE_FAILED` and `UNKNOWN_SENDER` errors. | The data design answered questions left open in Assignment 3. |
 
 ### 12.2 Response to feedback
 
@@ -481,13 +773,13 @@ C meets Q2 when all drones fly autonomously but not when one is flown by hand, u
 | Compare existing approaches before selecting one | Four approaches compared against the same requirements, then a selection backed by measured results | Sections 3.2 to 3.5 | Done |
 | Measure bandwidth, latency, packet loss, and processing as the fleet grows | Bytes and link time per message, link use for three drones, behavior at 10% loss | Sections 3.2, 9.2, 9.3 | Partly done: processing on real hardware and measured telemetry rates are still open |
 | Cover both autonomous and manually piloted operation | Q1 targets manual control; bandwidth checked for all-autonomous and one-hand-flown cases | Sections 2.3, 9.3 | Done |
-| Check behavior when a link drops, a drone reboots, or keys change | Tested loss, late packets, and restart; added saved counters to the design | Sections 9.2, 5.2 | Key changes are still unresolved and planned for Semester II |
+| Check behavior when a link drops, a drone reboots, or keys change | Tested loss, late packets, and restart; designed counter blocks and RESYNC; analyzed link loss, restart, and storage failure as adverse scenarios | Sections 6.2, 7.4, 8.1, 9.2 | Key changes are still unresolved and planned for Semester II |
 
-**Unresolved items.** The latency target for manual piloting (open question), Q2 under a shared channel (Section 9.3), how often counters are saved (Section 5.2), and key changes and revocation (Semester II).
+**Unresolved items.** The latency target for manual piloting (open question), Q2 under a shared channel (Sections 9.3 and 11.1), proxy throughput (TS5), and key changes and revocation (Semester II). How often counters are saved was resolved this week (Section 6.2).
 
 ### 12.3 Assistance disclosure
 
-I used Claude, an AI assistant, to help find sources, organize sections, edit wording, draw the figures, and write the test program used in Section 9. I ran the test program, checked its results against the tables in this document, checked the cited sources, and can explain every part of this design.
+I used Claude, an AI assistant, to help find sources, organize sections, edit wording, draw the figures and diagrams, check the pseudocode, and write the test program used in Section 9. I ran the test program, checked its results against the tables in this document, checked the cited sources, and can explain every part of this design.
 
 ### 12.4 References
 
