@@ -391,7 +391,139 @@ Assignment 1 feedback asked for the minimum fields a record must hold. Section 6
 
 ## 6 Data structure design
 
-Not yet written. Due with Assignment 4 (November 27). Will define the records kept for each document and the rules they must follow.
+All records live in one SQLite file, the provenance store, except the fixture files, which are read-only, and Airflow's own database, which this design does not rely on for provenance. The records follow the identity defined in Section 2: an output's identity names what it was made from and what made it.
+
+### 6.1 Records and fields
+
+**Document version**: one row per version of a source page.
+
+| Field | Type | Example | Notes |
+|---|---|---|---|
+| doc_id | text | D17 | Same for every version of the page |
+| source | text | wikipedia | `wikipedia` or `ecfr` |
+| source_url | text | `https://en.wikipedia.org/wiki/Example_article` | Placeholder address |
+| version_id | text | rev-1001 | Wikipedia revision ID or eCFR version date |
+| content_hash | text | 3f9a1c | Hash of the raw content |
+| collected_at | text (ISO time) | 2026-11-22T09:00:00-05:00 | When the fixture builder saved it |
+| raw_path | text | fixture/D17/rev-1001.html | Location in the read-only fixture |
+
+**Cleaned text**: one row per document version per cleaning version.
+
+| Field | Type | Example | Notes |
+|---|---|---|---|
+| text_identity | text | D17/rev-1001/clean-0.3 | Primary key |
+| doc_id, version_id | text | D17, rev-1001 | Point to the document version |
+| cleaning_version | text | clean-0.3 | Version of the cleaning code |
+| text | text | "The rule takes effect on July 1, 2025..." | Plain text |
+| status | text | complete | `pending`, `complete`, or `failed` |
+| updated_at | text (ISO time) | 2026-11-22T09:01:10-05:00 | Last status change |
+
+**AI output**: one row per cleaned text per model and prompt version. This is the record the critical operation in Section 5.2 writes.
+
+| Field | Type | Example | Notes |
+|---|---|---|---|
+| output_identity | text | D17/rev-1001/clean-0.3/model-a/extract-v1 | Primary key |
+| text_identity | text | D17/rev-1001/clean-0.3 | Points to the cleaned text it read |
+| model | text | model-a | Model name |
+| prompt_version | text | extract-v1 | Name of the prompt |
+| prompt_hash | text | 9b2e44 | Hash of the prompt's exact text (see Section 8 misuse cases) |
+| status | text | complete | `pending`, `complete`, or `failed` |
+| attempts | integer | 1 | 0 to 3 |
+| fields | text (JSON) | `{"topic": "reporting requirements", "effective_date": "2025-07-01", "organizations": ["Agency X"]}` | Present only when complete |
+| failure_reason | text | null | Present only when failed, such as "effective_date not a date" |
+| started_at, completed_at | text (ISO time) | 09:02:05, 09:02:09 | When the pending record was written and when it finished |
+
+**Index entry**: one row per document in the full-text search index, holding its current output under the F5 policy.
+
+| Field | Type | Example | Notes |
+|---|---|---|---|
+| doc_id | text | D17 | One current entry per document |
+| text_identity | text | D17/rev-1001/clean-0.3 | The text that is searchable |
+| output_identity | text or null | D17/rev-1001/clean-0.3/model-a/extract-v1 | Null when the newest version has no complete AI output (Section 5.5) |
+| indexed_at | text (ISO time) | 2026-11-22T09:03:00-05:00 | When the entry was written |
+
+**Settings**: a single row naming what the next run uses.
+
+| Field | Type | Example |
+|---|---|---|
+| cleaning_version | text | clean-0.3 |
+| active_model | text | model-a |
+| active_prompt_version | text | extract-v1 |
+| active_prompt_hash | text | 9b2e44 |
+
+**Run log**: one row per pipeline run, used for the Q1 measurement in Section 10.
+
+| Field | Type | Example |
+|---|---|---|
+| run_id | text | run-2026-11-22-01 |
+| configuration | text | `per-output` or `per-run baseline` |
+| started_at, finished_at | text (ISO time) | 09:00:00, 09:14:32 |
+| outcome | text | `success` or `failed` |
+
+### 6.2 Relationships
+
+```mermaid
+erDiagram
+    DOCUMENT_VERSION ||--o{ CLEANED_TEXT : "cleaned into"
+    CLEANED_TEXT ||--o{ AI_OUTPUT : "extracted into"
+    CLEANED_TEXT ||--o| INDEX_ENTRY : "searchable as"
+    AI_OUTPUT |o--o| INDEX_ENTRY : "fields shown in"
+```
+
+*Figure 3. How the records relate. One document version can have several cleaned texts (one per cleaning version), and one cleaned text can have several AI outputs (one per model and prompt). Each document has at most one current index entry.*
+
+Using the mixed-version example from Section 2.3: document D7 version 2 has one cleaned text, `D7/v2/clean-0.3`, and two AI outputs from it, one from M1 and one from M2. The index entry for D7 points to the M2 output, because M2 is the active model.
+
+### 6.3 Persistence
+
+- **Provenance store:** one SQLite file on my laptop's disk. It survives restarting Airflow, the worker, or the laptop, which Section 2.4 lists as an assumption to check.
+- **Fixture:** read-only files on disk, written once by the fixture builder.
+- **Search index:** a SQLite full-text table in the same file. It is derived from the other records and can be rebuilt from them at any time.
+- **Airflow's database and XCom:** hold run status and small values such as lists of document IDs. Nothing in this design depends on them for provenance.
+- **Retention:** every record is kept for the length of the project (Section 5.5).
+
+### 6.4 Ownership
+
+Each record type has exactly one writer. A component may read any record but changes only its own.
+
+| Record | Written by | Read by | What can change after it is written |
+|---|---|---|---|
+| Document version | Collect task (version register) | Clean task, search CLI | Nothing; it is never edited |
+| Cleaned text | Clean task (cleaner) | AI extract task, index task | Status, from pending to complete or failed |
+| AI output | AI extract task (extractor) | Index task, search CLI | Status, attempts, fields, failure reason, and finish time, only while pending |
+| Index entry | Index task (indexer) | Search CLI | Replaced when the document's current output changes |
+| Settings | Operator (me) | All tasks | The active model, prompt, or cleaning version, between runs only |
+| Run log | Airflow run wrapper | Measurement script | The finish time and outcome |
+
+### 6.5 Rules the data must follow
+
+| Rule | What it says | Enforced by | Supports |
+|---|---|---|---|
+| R1 | (doc_id, version_id) is unique | Uniqueness rule in SQLite | F1 |
+| R2 | text_identity is unique | Primary key | C1 |
+| R3 | output_identity is unique; inserting an identity that already exists is ignored, not added | Primary key with an ignore-on-conflict insert [10]; tested in Section 9.2 | C1 |
+| R4 | output_identity equals text_identity + model + prompt_version | Identity builder, checked before every insert | C1, C2 |
+| R5 | Every AI output points to an existing cleaned text | Foreign key | Missing-input outcome in 5.2 |
+| R6 | fields is present only when status is complete, and failure_reason only when status is failed | Check rule in SQLite | F3, F4 |
+| R7 | Status moves only from pending to complete, or from pending to failed; complete and failed are final | Completion recorder | C1, C2 |
+| R8 | attempts is never more than 3 | Check rule, plus the retry limit in Section 5.5 | Bounded retries |
+| R9 | A complete record is never edited or deleted | Completion recorder, plus R7 | C2 |
+| R10 | Each document has at most one index entry, pointing to its newest version and the active model and prompt | Indexer | F5 |
+
+R3 and R7 together are what make a retry safe. A retry of a finished identity hits R3 and adds nothing, and an unfinished identity can still move from pending to complete only once.
+
+### 6.6 How the data matches the Section 5 interface
+
+| Outcome in 5.2 | Change to the AI output record |
+|---|---|
+| Complete | Status pending → complete; fields and completed_at filled in |
+| Already complete | No change; the insert is ignored under R3 and the model is not called |
+| Pending | Record stays pending, with no fields; attempts goes up by 1 |
+| Invalid output | After the third attempt, status pending → failed, with failure_reason filled in |
+| Missing input | No record is created; R5 rejects it |
+| Store unavailable | No change is saved; the task fails and Airflow retries it |
+
+Every field in the Section 5.3 minimum list appears in these records: document ID, source address, document version, content hash, and collection time in the document version; cleaning version in the cleaned text; model, prompt version, status, and identity in the AI output.
 
 ## 7 Algorithm design and execution
 
