@@ -3,10 +3,10 @@
 **Author:** Patience Divine Aimee IZERE  
 **Course:** CSC 59866  
 **Selected project and option:** Modeling, Analysis, and Control of Data Center Power Electronics Under AI Workload Dynamics  
-**Current assignment:** 3  
-**Friday commit deadline:** November 20, 2026, at 11:59 p.m. New York time  
-**Monday presentation:** November 23, 2026, at 6:30 p.m. New York time  
-**Last updated:** November 20, 2026  
+**Current assignment:** 4  
+**Monday commit deadline:** November 30, 2026, by 06:30 p.m. New York time  
+**Monday presentation:** November 30, 2026, at 6:30 p.m. New York time  
+**Last updated:** November 29, 2026  
 **Document status:** Revised and Ready for Review  
 
 ---
