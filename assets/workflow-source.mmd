@@ -1,1 +1,9 @@
-
+flowchart LR
+    A[Public source A] -->|documents| C[1. Collect]
+    B[Public source B] -->|documents| C
+    C -->|documents| P[2. Clean and convert to text]
+    P -->|text| X[3. AI extraction: model + prompt]
+    X -->|fields| I[4. Index]
+    I -->|entries| S[5. Search]
+    S -->|result| K[6. Staff check where a result came from]
+    K -.->|trace back: source, document version, processing version - code, model, prompt?| A
