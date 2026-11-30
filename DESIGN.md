@@ -527,7 +527,128 @@ Every field in the Section 5.3 minimum list appears in these records: document I
 
 ## 7 Algorithm design and execution
 
-Not yet written. Due with Assignment 4 (November 27). Will give pseudocode for the critical operation with a normal sequence and an interrupted one.
+This section gives the steps behind the critical operation from Section 5.2, extracting fields for one document version, and shows how they keep C1 (each identity exactly once) and C2 (complete records never change) true when a step is interrupted, retried, or overlaps with another run.
+
+### 7.1 Pseudocode
+
+The extract task reads the settings once at the start of a run, so the model and prompt cannot change partway through (settings change only between runs, Section 6.4). It then calls the operation once per document version.
+
+```text
+EXTRACT_TASK(document_versions)
+    settings = READ settings                      -- model, prompt, cleaning version for this run
+    for each (doc_id, version_id) in document_versions:
+        outcome = EXTRACT_FIELDS(doc_id, version_id, settings)
+        LOG outcome                               -- shown in the Airflow task log
+    -- the task fails only if the store cannot be written; failed identities are reported, not retried forever
+
+EXTRACT_FIELDS(doc_id, version_id, settings)
+    text_id = IDENTITY(doc_id, version_id, settings.cleaning_version)
+    if cleaned_text[text_id] does not exist or is not complete:
+        return MISSING_INPUT                      -- rule R5; nothing is written
+
+    out_id = IDENTITY(text_id, settings.active_model, settings.active_prompt_version)
+
+    -- 1. claim the identity: write it as pending BEFORE calling the model (Section 5.5)
+    INSERT OR IGNORE ai_output(out_id, text_id, model, prompt_version, prompt_hash,
+                               status = pending, attempts = 0, started_at = now)
+    record = READ ai_output[out_id]
+
+    if record.status == complete:  return ALREADY_COMPLETE    -- retry safety (R3), no model call
+    if record.status == failed:    return FAILED              -- final (R7)
+    if record.prompt_hash != settings.active_prompt_hash:
+        return PROMPT_MISMATCH                    -- same prompt name, different text (Section 8 misuse)
+
+    -- 2. try the model, at most 3 attempts in total across crashes and retries (R8)
+    while record.attempts < 3:
+        UPDATE ai_output SET attempts = attempts + 1
+               WHERE identity = out_id AND status = pending
+        record = READ ai_output[out_id]
+        result = CALL_MODEL(cleaned_text[text_id].text, prompt, timeout = 60 s)
+
+        if result is TIMEOUT or result fails the type check:
+            last_reason = describe(result)
+            if record.attempts < 3: WAIT(10 s if record.attempts == 1 else 20 s)
+            continue
+
+        -- 3. finish: only a still-pending record can become complete (R7, R9)
+        changed = UPDATE ai_output SET status = complete, fields = result, completed_at = now
+                         WHERE identity = out_id AND status = pending
+        if changed == 1: return COMPLETE
+        else:            return ALREADY_COMPLETE  -- another run finished this identity first
+
+    -- 4. out of attempts
+    UPDATE ai_output SET status = failed, failure_reason = last_reason
+           WHERE identity = out_id AND status = pending
+    return FAILED
+
+-- Any write that the store rejects stops the task with an error. Nothing is marked
+-- complete, and Airflow retries the task later (Store unavailable outcome, Section 5.2).
+```
+
+The clean step uses the same pattern without the model call: insert the text identity as pending, skip it if it is already complete, write the text, and move pending to complete only if it is still pending.
+
+**Cost.** Each document version takes about four or five store reads and writes plus one model call. For 100 documents that is roughly 500 small writes, which should be minor next to 100 model calls. Q1 measures whether that holds.
+
+### 7.2 Normal sequence
+
+```mermaid
+sequenceDiagram
+    participant T as AI extract task
+    participant S as Provenance store
+    participant M as Model service
+    T->>S: insert D17/rev-1001/clean-0.3/model-a/extract-v1 as pending
+    S-->>T: record is pending, attempts 0
+    T->>S: attempts = 1
+    T->>M: cleaned text and prompt extract-v1
+    M-->>T: topic, effective_date, organizations
+    Note over T: type check passes
+    T->>S: set complete with fields, only if still pending
+    S-->>T: 1 row changed
+    Note over T: outcome is Complete
+```
+
+*Figure 4. Normal run for D17. Afterwards there is one AI output record for this identity, marked complete and holding the fields.*
+
+### 7.3 Interrupted sequence
+
+```mermaid
+sequenceDiagram
+    participant A as Airflow
+    participant T as AI extract task
+    participant S as Provenance store
+    participant M as Model service
+    A->>T: run task, attempt 1
+    T->>S: insert D7/v2/clean-0.3/M2/extract-v1 as pending
+    T->>S: attempts = 1
+    T->>M: cleaned text and prompt
+    Note over T: worker crashes before the answer is saved
+    Note over S: record stays pending with attempts 1 and no fields
+    A->>T: retry task, attempt 2
+    T->>S: insert the same identity as pending
+    S-->>T: insert ignored, record is pending with attempts 1
+    T->>S: attempts = 2
+    T->>M: cleaned text and prompt
+    M-->>T: fields
+    T->>S: set complete with fields, only if still pending
+    S-->>T: 1 row changed
+    Note over S: one complete M2 record, and the M1 record for D7 v2 is untouched
+```
+
+*Figure 5. The mixed-version case from Section 2.3, with the worker crashing during the model call. The pending record written before the call is what tells the retry that this identity was started but not finished.*
+
+**The same pattern at batch scale.** The clean step crashes after saving document 50 of 100. Documents 1 to 50 are complete, document 51 may be pending, and 52 to 100 have no record. On retry, documents 1 to 50 hit the "already complete" check and are skipped, document 51 resumes from pending, and 52 to 100 are processed for the first time. The result is exactly 100 cleaned-text records, each once, which is the C1 acceptance check in Section 2.1.
+
+### 7.4 How the correctness rules hold under overlap and retries
+
+| Situation | What could go wrong | What prevents it |
+|---|---|---|
+| Retry after a crash | A finished document is processed again and stored twice | The insert of an existing identity is ignored (R3), and a complete record returns "already complete" before the model is called |
+| Crash during the model call | The retry cannot tell the document was started, or the attempt limit resets | The pending record is written before the call, and the attempt count is stored in it, so the limit of 3 holds across crashes |
+| Two runs process the same identity at the same time | Both save fields, creating two outputs or overwriting a finished one | There is only ever one row per identity (R3), and only a pending row can become complete. The second run's update changes 0 rows, so it reports "already complete." The model may be called twice, which costs time but not correctness. Airflow is also set to one active run at a time, so this is a backstop |
+| The model or prompt changes between runs | New fields overwrite an old output, breaking C2 | A new model or prompt builds a different identity, so it gets a new row. Old complete rows are never edited (R9) |
+| The prompt text changes but keeps the same name | New fields are saved under an identity that claims the old prompt | The stored prompt hash is compared before calling the model, and a mismatch stops the operation (Section 8) |
+
+SQLite allows only one writer at a time, so each insert and each conditional update is applied as a single step. The rule that "only a pending row can become complete" is what relies on this.
 
 ## 8 Failures and security
 
