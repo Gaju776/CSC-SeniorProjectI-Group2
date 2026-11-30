@@ -6,7 +6,7 @@ Mohammed Miad · CSC 59866 · Problem A09 · Assignment 2
 
 This week I defined the data and the steps behind the extraction operation. Section 6 now lists the records, their fields, how they relate, and the rules that keep each output identity unique. Section 7 gives pseudocode for the extraction step, with a normal run and an interrupted one, and explains why a retry or an overlapping run cannot create a second output. Section 8 covers three failure scenarios and two misuse cases, Section 10 plans three tests and the baseline, and Section 11 lists the main risks. I also settled the four interface details left open in Section 5, such as writing the pending record before the model call. I learned that this one choice is what lets a retry tell a started document from an untouched one. The main unresolved issue is that the feasibility experiment has not been run yet. Next I will build the smallest working path.
 
-**Open question.** When one document version has AI outputs from several models or prompts, should search show only the active one, or let staff ask for a specific one?
+**Open question.** If a pending record is never finished by any retry, should it stay pending forever or be marked abandoned after a time limit?
 
 **Feedback**  Assignment 3 has not been graded yet, so there is no new instructor feedback this week. Responses to the Assignment 1 and 2 feedback are listed in Section 12, along with the items still unresolved.
 
