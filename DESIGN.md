@@ -12,7 +12,7 @@
 ---
 
 #### Progress note
-For Deliverable 3 I selected Approach 2 (reduced converter+storage model, SMIB grid, ZIP baseline, simulated budget-message channel) and wrote two decision records. Section 4 now shows context and architecture views with a generated diagram labeling responsibilities, messages, state, and placement; Section 5 adds the component table and the F4 budget-delivery/admission contract. I ran the Section 9 feasibility spike for real: the averaged model is stable and fast for case S, case U is correctly flagged unstable, and the dynamic-vs-ZIP steady-state gap is ~979 V — but the spike exposed a 14.9% energy imbalance and a battery with no recharge, both now required fixes. Main unresolved issue: completing battery SOC and loss accounting. Next step: Deliverable 4 data structures and algorithms.
+For Deliverable 4 I defined the data and the steps that produce the required behavior, including failures. Section 5's open interface details are now resolved: non-preemptive jobs, exceedance measured against the operator-side ground-truth budget (with received-budget exceedance as diagnostic), a fail-safe `no_budget` policy, and seeded RNGs for replayability. Section 6 defines nine records with fields, example values, ownership, uniqueness rules, and file-based persistence; Section 7 gives fenced pseudocode for `deliver_budget_and_admit` plus normal, interrupted, and overlapping sequences and a Mermaid sequence diagram; Section 8 lists four adverse scenarios and two misuse cases with the dropped-message case selected for demonstration; Section 10 drafts five pre-registered tests including an honestly expected-failing energy check; Sections 9 and 11 are refined with risks and maintenance. Main unresolved issue remains the 14.9% energy imbalance pending battery SOC. Next step: Deliverable 5 working path.
 
 **Open question:** Does a delayed or lost power-budget message measurably increase budget exceedance and queued work compared with a fresh message?
 
@@ -189,9 +189,9 @@ Every verdict in the comparison table is a hypothesis, not a measurement. All th
 
 The architecture has two clearly separated parts (Figure 2): a **distributed part** with two independent software participants and a failable message channel, and an **electrical part** — a single ODE system solved by NumPy/SciPy. Everything runs as one Python process on one laptop; the "distributed" property comes from independent state and a message that can be delayed or dropped, not from separate machines. The message channel is a simulation, not a real protocol stack.
 
-![Architecture overview: operator service, budget message channel, workload scheduler on top; scenario runner coordinating load-step generator, reduced converter-plus-storage model, SMIB grid model, ZIP baseline, metrics and output artifacts below](images/architecture_overview.png)
+![Architecture overview: operator service, budget message channel, workload scheduler on top; scenario runner coordinating load-step generator, reduced converter-plus-storage model, SMIB grid model, ZIP baseline, metrics and output artifacts below](images/architecture_overview.svg)
 
-*Figure 2. Architecture overview. Top: the distributed interaction — the grid operator service decides whether to issue a power-budget message; the channel can delay or drop it; the workload scheduler independently decides which queued jobs to admit under the latest received budget. Bottom: the electrical simulation — one deterministic load step flows through the reduced converter-plus-storage model into the SMIB grid model, alongside the static ZIP baseline; metrics and saved artifacts are written by the scenario runner. All parts run in one Python process on one laptop; NumPy/SciPy are reused for the ODE solve and the scheduler/message timing uses a simple event loop (SimPy optional).*
+*Figure 2. Architecture overview (rendered from the editable Mermaid source `evidence/architecture_overview.mmd`). Top: the distributed interaction — the grid operator service decides whether to issue a power-budget message; the channel can delay or drop it; the workload scheduler independently decides which queued jobs to admit under the latest received budget. Bottom: the electrical simulation — one deterministic load step flows through the reduced converter-plus-storage model into the SMIB grid model, alongside the static ZIP baseline; metrics and saved artifacts are written by the scenario runner. All parts run in one Python process on one laptop; NumPy/SciPy are reused for the ODE solve and the scheduler/message timing uses a simple event loop (SimPy optional). Parts marked SIMULATED stand in for real utilities, facilities, grid, and converters; the code, solver, and files are real.*
 
 ##### Context view (external actors)
 
@@ -254,27 +254,198 @@ The architecture has two clearly separated parts (Figure 2): a **distributed par
 | **Repeated calls** | Messages may arrive out of order or duplicated: only strictly newer `sequence_number` replaces `latest_accepted`; identical seq is ignored. The operation is idempotent per sequence number |
 | **Authoritative state / restart** | The scheduler's `latest_accepted` and job queue are authoritative during a run; nothing persists across runs except saved artifacts (CSV/JSON). A restart re-runs from config — no recovery protocol needed |
 
-**Still being worked out (flagged):** exact job model (job sizes, durations, arrival process); whether exceedance is measured against the *latest received* budget or an operator-side ground-truth budget (current assumption: both are reported); scheduler behavior before the first message (`no_budget` fail-safe vs. a configured default budget); the RNG seeding scheme for reproducible loss draws. These will be fixed in Deliverable 4 (Sections 6–7).  
+**Interface details resolved in Deliverable 4 (Sections 6–7):**
+
+* **Job model:** each queued job is `{job_id, arrival_time_s, power_mw, duration_s}`; jobs are non-preemptive — once admitted they run to completion, and admission stops when the sum of admitted power would exceed the latest accepted budget.
+* **Exceedance reference:** budget exceedance (MW·s) is measured primarily against the **operator-side ground-truth budget** (what the grid can actually tolerate); exceedance versus the scheduler's *received* budget is also reported as a diagnostic showing the cost of staleness.
+* **No-budget policy:** before the first valid message, the scheduler admits **nothing** and reports status `no_budget`; queued jobs accumulate delay. The scheduler never guesses a budget.
+* **Reproducibility:** one seeded RNG per run drives all loss draws; the seed is recorded in run artifacts so every result can be replayed exactly.  
 
 ---
 
 #### 6 Data structure design
 
-**Work to come — due Friday, November 27, 2026 (Deliverable 4; presentation November 30).** I will define the records for the scenario configuration, scheduler state, budget messages, converter state variables, and metrics outputs.
+Each record below represents one concept the algorithm must reason about — not just storage syntax. Example values come from the ordinary example in Section 2 (40 MW base, +20 MW step at t = 2 s, 80 MW budget, 10 s run).
+
+##### Record table
+
+| Record | Fields and example values | Relationships and rules | Persistence |
+| ------ | ------ | ------ | ------ |
+| `ScenarioConfig` | `baseline_mw=40`, `step_mw=20`, `step_time_s=2.0`, `duration_s=10.0`, `grid_r_ohm=0.2`, `grid_l_h=0.010`, `delay_s=0.0`, `loss_probability=0.0`, `rng_seed=7` | One per run; validated before anything executes (all numeric fields finite; `step_time_s` inside `[0, duration_s]`; `loss_probability ∈ [0,1]`; powers > 0 where required) | Written into every output artifact's metadata |
+| `LoadStep` | `t < 2.0 → 40 MW`; `t ≥ 2.0 → 60 MW` — derived from config, not a stored record | Caps on `P_admitted(t)` may reduce delivered power below this profile | Recomputed per run; not persisted separately |
+| `Job` | `job_id="J03"`, `arrival_time_s=0.5`, `power_mw=15`, `duration_s=3.0`, `status=queued/admitted/done` | `job_id` unique within a run; belongs to the scheduler's queue; `status` transitions queued → admitted → done, never backward | Lives in scheduler memory during a run |
+| `BudgetMessage` | `budget_mw=80`, `sequence_number=3`, `timestamp=4.2`, `message_id="M-3"` | `sequence_number` strictly increasing per operator run; `message_id` unique; `budget_mw > 0` | Transient — exists only inside the channel/scheduler |
+| `ChannelState` | `pending_queue=[M-3, M-4]`, `config={delay_s, loss_probability}`, `rng` | FIFO order of *delivered* messages preserved; a dropped message leaves no record except a log line | In-memory only; dropped/delivered events logged to the run report |
+| `SchedulerState` | `job_queue=[J03, J07]`, `latest_accepted={seq=2, budget_mw=80}`, `exceedance_groundtruth_MWs=0.0`, `exceedance_received_MWs=0.0`, `queued_delay_s=0.0`, `status=ok/no_budget` | `latest_accepted` is authoritative for admission; only updated by a strictly newer `sequence_number`; all accumulators reset per run | In-memory during run; final values written to scheduler report (JSON) |
+| `ConverterState` (continuous) | `i_g=5167 A`, `v_pcc=6943 V`, `i_c=5171 A`, `v_dc=800 V`, `x_i=0`, `e_batt=25 MJ` (new SOC state) | ODE states integrated by the solver; `v_dc > 0` required by C1; `e_batt ∈ [0, e_cap]` once SOC is added | Solver-internal; final trajectory saved as CSV |
+| `Metrics` | `peak_dev_V`, `settling_time_s`, `energy_imbalance`, `exceedance_MWs`, `queue_delay_s`, `status=ok/UNSTABLE/validation_error` | Computed once per run from saved traces; `status` must reflect physical plausibility, not just solver success | `results/<run_id>/metrics.json` |
+| `RunArtifacts` | `timeseries.csv` (t, v_pcc, p_grid, v_dc, p_admitted, e_batt), `metrics.json`, `scheduler_report.json`, `config.json`, `run_log.txt` | All files share one `run_id`; CSV rows aligned on the same time grid | Persisted per run under `results/`; retained for the whole experiment |
+
+##### Ownership
+
+| Fact | Authoritative owner | Why |
+| ------ | ------ | ------ |
+| Latest accepted budget `{seq, budget_mw}` | Workload scheduler | Only the scheduler decides admission; the channel does not interpret messages |
+| Issued sequence numbers | Operator service | Monotonic issuance is the operator's responsibility; the scheduler only compares |
+| Pending undelivered messages | Budget channel | The channel owns delay/loss timing; nobody else sees queued messages |
+| Job admission state | Workload scheduler | Single writer — no other component mutates `Job.status` |
+| Simulation results | Output store (files) | Derived once from traces; nothing recomputes or edits them |
+
+##### Rules the data must obey
+
+* `sequence_number` is unique and increasing per run; a duplicate or older value is ignored idempotently (Section 5 contract).
+* At most one `latest_accepted` exists; it only moves forward in `seq`.
+* `Job.status` never returns to `queued` after `admitted` (non-preemptive).
+* `v_dc(t) > 0` and `e_batt ∈ [0, e_cap]` for a run to report `ok` — violation → `UNSTABLE/NONPHYSICAL` (observed in the spike's case U).
+* `energy_imbalance < 0.01` for C1; otherwise the run is flagged, not silently passed.
+
+##### Invalid combinations and prevention
+
+| Invalid combination | Prevention / detection |
+| ------ | ------ |
+| `budget_mw ≤ 0`, non-finite config values, `step_time_s` outside the run | `ScenarioConfig` validation before any simulation; `validation_error`, no artifacts |
+| Two messages with the same `sequence_number` but different budgets | Scheduler keeps the first accepted; duplicate flagged in run log |
+| Job power sum exceeding budget at admission time | Admission loop checks cumulative power before each admit (Section 7) |
+| `e_batt` driven below 0 or above `e_cap` by the battery controller | SOC gating in the model (Deliverable 5 work); plausibility check flags violation |
+
+##### Retention and deletion
+
+Everything needed to reproduce or audit a result lives in `results/<run_id>/` and is retained for the entire experiment — small files (one 10 s run ≈ tens of KB CSV). Nothing persists between runs except artifacts; deleting a run directory removes that run's evidence only. There is no database and no recovery protocol — a "restart" is simply re-running from `config.json` with the same `rng_seed`.
+
+##### Example record (illustrative)
+
+```json
+{
+  "run_id": "run-001",
+  "config": {"baseline_mw": 40, "step_mw": 20, "step_time_s": 2.0,
+             "duration_s": 10.0, "delay_s": 0.5, "loss_probability": 0.0,
+             "rng_seed": 7},
+  "budget_messages": [
+    {"message_id": "M-1", "budget_mw": 80, "sequence_number": 1,
+     "timestamp": 0.0, "delivered_at": 0.5}
+  ],
+  "scheduler": {"latest_accepted": {"seq": 1, "budget_mw": 80},
+                "exceedance_groundtruth_MWs": 12.4,
+                "queued_delay_s": 1.8, "status": "ok"}
+}
+```
 
 ---
 
 #### 7 Algorithm design and execution
 
-**Work to come — due Friday, November 27, 2026 (Deliverable 4; presentation November 30).** I will add pseudocode for the simulation pipeline and explain normal and interrupted sequences.
+##### Critical algorithm — `deliver_budget_and_admit` (linked to F4)
+
+The name hides one guarantee worth exposing: **admission decisions and the message-acceptance decision are each atomic with respect to scheduler state** — in this single-process prototype they execute inside one event-loop step, so no other event can interleave between "check budget" and "update state." That is the bounded form of the RoomReserve "protected decision": the check-and-set is indivisible *within the simulation's event ordering*.
+
+```text
+RUN_SCENARIO(config)
+    validate config; on failure return validation_error (no artifacts)
+    rng = seeded generator(config.rng_seed)
+    state = fresh SchedulerState, ChannelState, ConverterState
+    schedule operator issuance events and job arrivals from config
+    t = 0
+    while t <= config.duration_s:
+        advance to next event time (message delivery/due, job arrival,
+                                     budget issuance, solver output grid)
+        deliver_due_messages(channel, state)      # applies delay/loss once
+        admit_queued_jobs(scheduler, state, t)    # Section 5 contract
+        step electrical ODE over the interval     # converter + grid + ZIP
+    compute metrics from saved traces (peak dev, settling, energy, exceedance)
+    write artifacts; return run status
+
+DELIVER_DUE_MESSAGES(channel, scheduler)
+    for each message whose deliver_at <= now, in FIFO order:
+        if rng.draw() < channel.loss_probability:
+            log "dropped"; remove from pending; continue
+        if message.sequence_number <= scheduler.latest_accepted.seq:
+            log "stale/duplicate ignored"; remove; continue
+        scheduler.latest_accepted = {seq, budget_mw}
+        remove from pending; log "accepted"
+
+ADMIT_QUEUED_JOBS(scheduler, now)
+    if scheduler.latest_accepted is none:
+        scheduler.status = "no_budget"; return       # fail-safe
+    admitted_power = sum(power of running jobs)
+    for job in scheduler.job_queue (arrival order):
+        if admitted_power + job.power_mw <= latest_accepted.budget_mw:
+            job.status = admitted; admitted_power += job.power_mw
+            record admission time
+        else:
+            leave queued; accumulate prospective queue delay
+    update exceedance_MWs against ground-truth and received budgets
+    update queued_delay_s for jobs still waiting
+```
+
+##### Normal sequence (fresh message, ordinary example)
+
+1. `RUN_SCENARIO` validates config `{40 MW base, +20 MW step at 2 s, 80 MW budget, delay 0, loss 0}`.
+2. At `t = 0` the operator issues `M-1 {budget 80 MW, seq 1}`; the channel delivers it immediately.
+3. `DELIVER_DUE_MESSAGES` accepts it: `latest_accepted = {seq 1, 80 MW}`.
+4. Jobs `J01` (30 MW) and `J03` (15 MW) arrive; cumulative 45 MW ≤ 80 MW → both admitted; `P_admitted(t)` steps up.
+5. The ODE integrates `P_load(t)` capped by admitted power; traces saved.
+6. Metrics computed; artifacts written; status `ok`.
+
+##### Sequence diagram — message delivery and admission (normal and dropped cases)
+
+![Sequence diagram: operator sends a budget message to the channel; if delivered and the sequence number is newer, the scheduler accepts it and admits jobs within budget; if dropped or stale, the scheduler keeps the previous budget and exceedance versus ground truth grows](images/budget_sequence.svg)
+
+*Figure 3. Sequence diagram for `deliver_budget_and_admit` (rendered from `evidence/budget_sequence.mmd`). The `alt` branch shows the two outcomes: fresh delivery updates `latest_accepted` and admits jobs; a dropped or stale message leaves the scheduler on its previous budget while exceedance accumulates.*
+
+##### Interrupted sequence — message dropped mid-run
+
+1. Same setup but `loss_probability = 1.0` for message `M-2 {budget 60 MW, seq 2, t = 3 s}`.
+2. At `t = 3 s` the channel's loss draw drops `M-2`; the scheduler still holds `{seq 1, 80 MW}`.
+3. `ADMIT_QUEUED_JOBS` keeps admitting under the stale 80 MW budget; if actual demand exceeds the ground-truth limit, `exceedance_groundtruth_MWs` grows while `exceedance_received_MWs` stays low — the *difference* is the measured cost of the lost message.
+4. The run completes and reports both exceedances plus queue delay — the failure is observable in the output, not hidden.
+5. Surviving state: all previously admitted jobs and the stale `latest_accepted`; recovery is simply the next successfully delivered message with a newer `seq`.
+
+##### Overlapping activity — duplicate and out-of-order messages
+
+If `M-2` is delayed and `M-3` arrives first (or `M-2` is retr duplicated), the `sequence_number` check ensures only the newest accepted budget governs: an older `seq` arriving later is ignored idempotently — no double-admission, no regression to a stale budget. Because admission and acceptance each complete within one event-loop step, two events at the same timestamp are processed in deterministic config order; there is no read-then-write window inside the scheduler.
+
+##### How the correctness rule (C1) is protected under overlap
+
+C1 is an *energy bookkeeping* invariant, not a concurrency rule: `E_in ≈ E_compute + ΔE_stored + E_loss` is computed **after** the run by integrating the saved traces. Event ordering cannot corrupt it because the integrals use final recorded power series, not intermediate scheduler state. The battery's `ΔE_stored` is the signed `e_batt(T) − e_batt(0)` term — which is why the missing SOC state (Deliverable 5) currently breaks the check at 14.9%.
+
+##### Resource estimate
+
+The spike needed ~13k solver evaluations for a 10 s run (≈1–2 s wall clock observed). The event side is trivial: ≤ a few hundred messages/jobs per run, each O(queue length). No indexing is needed at this scale; a scan of the job queue per admission event is sufficient. If Semester II scales to thousands of jobs, a priority queue keyed by arrival time would be the upgrade — noted, not built.
 
 ---
 
 #### 8 Failures and security
 
-**Adverse scenarios and expected behavior:** *Work to come in Deliverable 4.*  
-**Plausible misuse cases:** *Work to come in Deliverable 4.*  
-**Selected prototype demonstration:** *Work to come in Deliverable 4.*  
+##### Adverse scenarios (what may already have happened → intended behavior → planned check)
+
+| # | Scenario | State that may survive | Expected behavior | Planned check |
+| ------ | ------ | ------ | ------ | ------ |
+| A1 | Budget message delayed or dropped mid-run | Previously admitted jobs; scheduler's stale `latest_accepted`; channel's pending queue | Scheduler keeps operating under the last accepted budget, never guesses; exceedance vs. ground truth and queue delay accumulate and are reported in `scheduler_report.json`; next newer `seq` restores correct behavior | Test T4: run identical workload with fresh vs. dropped message; verify exceedance/delay difference appears in the report |
+| A2 | ODE produces nonphysical states (case U demonstrated: `v_dc → −607 kV`) | Partial time series up to the failure point | Plausibility check marks run `UNSTABLE/NONPHYSICAL`; no settled result is reported; artifacts still saved for diagnosis | Test T5: run case U parameters; assert status is `UNSTABLE`, not `ok` |
+| A3 | Energy imbalance exceeds the C1 bound (spike measured 14.9%) | Complete traces and metrics | Run is flagged `energy_check_failed`; the imbalance value is reported, not hidden; no claim of C1 satisfaction | Test T2: compute imbalance on case S; assert < 0.01 after SOC/loss fixes — **currently expected to fail until Deliverable 5 fixes land** |
+| A4 | Invalid configuration (negative step, `budget_mw ≤ 0`, `loss_probability > 1`, `step_time_s` outside run) | Nothing — validation precedes all state changes | `validation_error` returned; zero output files written | Test T6: feed malformed configs; assert rejection and empty `results/` |
+
+##### Selected adverse case for the prototype
+
+**A1 — the dropped/delayed budget message.** It is the project's distributed-systems core: it is the only scenario where two independent participants act on different information, it directly exercises the F4 contract and the open research question, and the spike already proved the electrical side can host it. Demonstrating it shows the tool reports coordination failures honestly rather than smoothing them over.
+
+##### Excluded conditions and consequences
+
+* Real network behavior (TCP retries, authentication, adversarial injection) — the channel is a delay/loss model; consequences of real protocol semantics are deferred to Semester II.
+* Switching-level converter behavior and harmonics — the averaged model cannot show them; conclusions are bounded to the control bandwidth.
+* Permanent artifact loss or disk failure — artifacts are files; a lost `results/` directory means re-running from `config.json` + `rng_seed`.
+* Multi-run statistical claims — a handful of seeded runs supports "observed under these conditions," not probabilistic guarantees.
+
+##### Plausible misuse cases
+
+| Possible misuse and affected asset | Response | Remaining limitation and check |
+| ------ | ------ | ------ |
+| M1: Config with absurd-but-valid values (e.g., `loss_probability = 1.0`, `delay_s = 100`, `step_mw = 500`) | Validation accepts them (they are legal); the run executes and reports `no_budget`/extreme metrics honestly — the tool does not crash or fabricate | Cannot detect *physically implausible* parameters; mitigation is documenting that all parameters are assumptions pending source justification |
+| M2: Reusing `rng_seed` across fresh/delayed/lost comparisons, or hand-editing `scheduler_report.json` | Same seed → identical loss draws → comparisons are controlled and replayable (a feature); artifacts are regenerated each run, so edits are overwritten — integrity relies on regenerating, not tamper-proofing | A determined editor could fake artifacts; accepted limitation for an academic prototype — reproducibility via `config.json` + seed is the check |
+
+##### Failure model summary
+
+The design handles: stale/duplicate/missing messages, solver divergence (reported, not masked), energy-check violations (flagged), and invalid configs (rejected pre-state). It does not handle: real protocol attacks, storage loss, or physically impossible parameters — each stated above with its consequence.  
 
 ---
 
@@ -289,6 +460,8 @@ Built in this order, each step tied to a requirement and independently checkable
 3. **Reference-case verification:** confirm case S settles within the pre-stated band and case U is flagged unstable/nonphysical; fix the C1 energy imbalance (currently 14.9% in the spike, target <1%) by completing loss terms and adding battery SOC → F2, C1.
 4. **Budget channel + scheduler:** implement `deliver_budget_and_admit` (Section 5) with fresh/delayed/lost conditions → F4.
 5. **Benchmark + packaging:** time the full 10 s scenario against Q1's proposed 5 s target; write run instructions → Q1.
+
+**Refined after the spike (Deliverable 4):** step 3 now has concrete subtasks — add the `e_batt` SOC state with `[0, e_cap]` gating and a recharge path, complete the C1 loss terms (the spike's 14.9% imbalance must fall below 1%), and port the plausibility-bounds status check into the main runner. Step 4 uses the Section 6 records and Section 7 pseudocode verbatim. The spike script (`evidence/feasibility_step.py`) remains the reference implementation for the electrical half.
 
 ##### Feasibility experiment — question, procedure, evidence, finding, decision
 
@@ -330,18 +503,58 @@ Spike: `python evidence/feasibility_step.py` from the project root (requires Num
 
 #### 10 Testing and verification
 
-**Test specifications:** *Work to come in Deliverables 4–5.*  
-**Baseline and comparison method:** *Work to come in Deliverables 4–5.*  
-**Benchmark measurements:** *Work to come in Deliverables 5–6.*  
+All tests link requirement IDs to expected results written **before** running. Status words follow the guide: planned / implemented / observed / blocked / deferred. Tests run against `evidence/` scripts; results land in `results/<run_id>/`.
+
+##### Test specifications (draft — expected results stated in advance)
+
+| Test | Requirement | Setup | Procedure | Expected result (pre-registered) | Status |
+| ------ | ------ | ------ | ------ | ------ | ------ |
+| **T1 — normal step response** | F1, F2 | Case S config: 40 MW base, +20 MW step at 2 s, 10 s, nominal grid/converter params, fresh 80 MW budget | Run end-to-end; inspect `timeseries.csv` and `metrics.json` | Status `ok`; complete aligned `v_pcc(t)`/`p_grid(t)` for dynamic and ZIP models; `v_dc(t) > 0` throughout; peak deviation and settling time reported for both models | Planned (spike partially observed: stable, bounded — full pipeline pending) |
+| **T2 — energy balance (C1)** | C1 | Same case S run | Integrate `p_in`, `p_load`, battery `ΔE`, and loss terms from saved traces; compute relative imbalance | `|imbalance| < 0.01` and `v_dc > 0` ∀t. **Honest note:** the spike measured 0.149 — this test is expected to FAIL until battery SOC and loss terms are completed in Deliverable 5; a failure here is a real finding, not a test bug | Planned — expected fail until SOC fix |
+| **T3 — budget message conditions (F4)** | F4 | Same job workload run three times: fresh message, delayed message, lost message (seeded RNG) | Compare `scheduler_report.json` across runs | Delayed/lost runs show `exceedance_groundtruth_MWs > 0` and/or larger `queued_delay_s` than the fresh run; duplicate `seq` messages produce no double-admission | Planned |
+| **T4 — case U instability reporting** | F2 | Case U config: battery rating below step size | Run; inspect status field | Status `UNSTABLE/NONPHYSICAL` (or solver failure surfaced); **no** settled metrics reported. Spike observed this behavior — `v_dc → −607 kV` correctly flagged | Partially observed (spike); full pipeline pending |
+| **T5 — invalid config rejection** | F1 | Configs with `budget_mw = 0`, negative `step_mw`, `loss_probability = 1.5`, `step_time_s > duration_s` | Attempt each run | `validation_error`; zero files in `results/` for that run | Planned |
+
+##### Baseline and measurement method
+
+* **Electrical baseline:** the static ZIP model on identical inputs — the incumbent practice the project measures itself against (F3). Comparison metric: peak `v_pcc` deviation and settling time, dynamic minus ZIP.
+* **Coordination baseline:** the fresh-message run is the control; delayed and lost runs are the treatments. Metrics: `exceedance_groundtruth_MWs`, `exceedance_received_MWs`, `queued_delay_s`.
+* **Performance (Q1):** wall-clock time of the full 10 s scenario on a laptop, recorded with Python/NumPy/SciPy versions and CPU noted; target < 5 s is proposed, not yet measured. Spike evidence: ~13k solver evaluations, ~1–2 min for two 10 s runs including Python startup — comfortably inside target but to be confirmed on the full pipeline.
+* **Benchmark honesty:** numbers are reported per run with `run_id`, seed, and environment; no averaging hides variance; failed runs count in the report, not discarded.  
 
 ---
 
 #### 11 Operation maintenance and future work
 
-**Startup and diagnosis:** *Work to come in Deliverables 5–6.*  
-**Recovery procedures:** *Work to come in Deliverables 5–6.*  
-**Future change and rollback plan:** *Work to come in Deliverable 6.*  
-**Semester II milestones:** *Work to come in Deliverable 6.*  
+##### Main risks and maintenance considerations (draft)
+
+| Risk / maintenance item | Why it matters | Mitigation / plan |
+| ------ | ------ | ------ |
+| Battery SOC/recharge missing → energy check fails and dynamic-vs-ZIP gap is inflated | Undermines both C1 and the project's central comparison | Deliverable 5: add `e_batt` state, gating, recharge; re-run T2 |
+| All electrical parameters are assumed placeholders | Conclusions could be parameter-sensitive | Cite Middlebrook/Åström-Murray values where possible; sweep key parameters; label every result with its parameter set |
+| Averaged model cannot show switching harmonics | Grid-facing conclusions bounded to control bandwidth | Documented limitation; EMT remains Semester II validation reference |
+| Message channel is delay/loss only — no retries, auth, real protocol | Real deployments have richer failure modes | Explicitly scoped; revisit if reviewers require idempotency (Decision 2 revisit condition) |
+| Solver stiffness under aggressive parameters | Could stall or diverge (case U showed divergence is *detectable*) | Plausibility status check; Radou/BDF fallback; bounded `max_step` |
+| Reproducibility drift (dependency versions, seeds) | Results must be replayable | Pin `requirements.txt`; record `rng_seed`, Python/NumPy/SciPy versions in every artifact; CI check in Deliverable 5 |
+
+##### Startup and diagnosis (draft)
+
+Run `python evidence/feasibility_step.py` for the spike; the full simulator will expose `run_scenario(config_path)` plus a CLI (`python -m simulator run config.json`). Diagnosis: check `run_log.txt` for dropped/stale messages and solver warnings, `metrics.json` for `status`, and `timeseries.csv` for the trajectory shape.
+
+##### Recovery procedures (draft)
+
+No persistent service state exists — "recovery" is re-running from `config.json` + `rng_seed`, which reproduces the run exactly. If a run reports `UNSTABLE`, the recovery is to inspect parameters (likely case-U-like), not to retry blindly. Artifacts are never partially written: files are written only after metrics succeed.
+
+##### Future change and rollback plan (draft)
+
+Changes land as new `run_id` directories — old evidence is never overwritten, giving free rollback by pointing tests at a prior `run_id`. Git history on `DESIGN.md` + `evidence/` scripts is the design-level rollback.
+
+##### Semester II milestones (draft)
+
+1. Battery SOC + completed C1 → honest dynamic-vs-ZIP gap (Deliverable 5).
+2. Stochastic workload generator replacing the single step.
+3. Impedance-ratio analysis (`Z_in(f)`) per Middlebrook, connecting to `images/impedance_resonance.svg`.
+4. Multi-bus grid benchmark (e.g., IEEE 9-bus) and adaptive/power-aware scheduling using the budget channel.  
 
 ---
 
@@ -358,6 +571,7 @@ The following table documents the design evolution across course milestones.
 | November 20, 2026 (Scope revision) | Narrowed Semester I scope per Assignment 1 feedback: one deterministic load step, one reduced converter-plus-storage model, one SMIB grid model; added the distributed operator-to-scheduler power-budget message channel; labeled the outage scenario illustrative; added NERC/ESIG/Manchester evidence; rewrote Sections 2–3 requirements and comparison; added two proposed decision records. | Assignment 1 feedback: scope too broad, missing distributed interaction, scenario lacked stakeholder evidence. |
 | November 20, 2026 (Assignment 2 feedback) | Renamed file to DESIGN.md; corrected Pratt citation to verified INTELEC 2007 paper; added reference cases S (expected stable) and U (expected unstable) with pre-stated tolerances and independent-check requirement; rewrote C1 energy check with explicit signed terms including battery storage; labeled example outputs as illustrative until recorded; replaced comparison-table runtime verdicts with hypotheses tied to one common planned benchmark; named the operator budget-issuance and scheduler job-admission decisions; fixed image paths to `images/`. | Assignment 2 feedback: unsupported performance verdicts, missing reference cases, inconsistent energy terms, broken source link, wrong filename. |
 | November 20, 2026 (Assignment 3) | Selected Approach 2 and accepted both decision records; added Section 4 context/architecture views with Figure 2; added Section 5 component table and the F4 `deliver_budget_and_admit` contract; ran the Section 9 feasibility spike (`evidence/feasibility_step.py`) and recorded actual results: case S stable, case U flagged unstable, dynamic-vs-ZIP gap ~979 V with stated artifact caveat; added required fixes (battery SOC/recharge, C1 loss accounting, plausibility status). | Deliverable 3: which solution, how parts cooperate, one critical interface, and a real feasibility experiment. |
+| November 27, 2026 (Assignment 4) | Resolved Section 5 interface TBDs (job model, exceedance reference, `no_budget` policy, RNG seeding); completed Section 6 with nine records, ownership, rules, and persistence; completed Section 7 with pseudocode, normal/interrupted/overlap sequences, and a sequence diagram; completed Section 8 with four adverse scenarios, two misuse cases, and the selected dropped-message demonstration; drafted Section 10 with five pre-registered tests (T2 honestly expected to fail until SOC fix); refined Section 9 path and drafted Section 11 risks/maintenance; regenerated Figure 2 as Mermaid-rendered SVG. | Deliverable 4: what data and steps produce the required behavior, including when something goes wrong. |
 
 ##### Feedback response record
 
@@ -366,6 +580,8 @@ The following table documents the design evolution across course milestones.
 | Assignment 1: scope too broad; missing distributed interaction; scenario lacked stakeholder evidence | Narrowed to one step/model/grid/message; added operator service + scheduler + failable channel; added NERC/ESIG/Manchester sources; labeled scenario illustrative | Sections 1, 2, 3, 4 all describe the same four-part prototype; stakeholder table links to F1–F4 |
 | Assignment 2: unsupported verdicts, missing reference cases, inconsistent energy terms, wrong filename/link | Renamed to DESIGN.md; added cases S/U; rewrote C1 with signed terms; verdicts → hypotheses; fixed Pratt citation | Section 2 acceptance checks match Section 9 spike statuses (`ok`/`UNSTABLE`) |
 | Assignment 3 guidance: justify selection, show cooperation, one critical interface, real experiment | Selected Approach 2; added Figure 2 architecture; added `deliver_budget_and_admit` contract linked to F4; ran and recorded the spike | Section 3 decision consequences match Section 9 findings (battery SOC, energy gap) |
+| Assignment 2 feedback (carried forward): settling needs reference cases; energy check needs signed terms | Case U behavior implemented as the `UNSTABLE/NONPHYSICAL` plausibility status in Section 7/8 and test T4; `e_batt` added as a signed SOC record in Section 6 feeding `ΔE_stored` | Section 6 `ConverterState.e_batt` and Section 10 T2 both reference the same C1 formula |
+| Deliverable 4 checkpoint: resolve interface details, cover failure behavior, pre-register tests | Section 5 TBDs resolved; Sections 6–8 completed; T2 pre-registered as expected-fail rather than tuned to pass | Test table T1–T5 maps to F1–F4 and C1; exceedance semantics in Section 5 match Section 6 `SchedulerState` fields |
 
 **Unresolved feedback items:** the C1 energy imbalance (14.9% vs 1% target) and battery recharge are open defects carried into Deliverable 4, not hidden; reviewers should check whether the ~979 V dynamic-vs-ZIP gap survives once battery SOC limits are added.
 
@@ -396,9 +612,10 @@ Each entry links to the specific work (paper, standard, report, or documentation
 
 ##### Supporting media and evidence
 * **Workflow Diagram (Figure 1):** `images/ai_load_to_grid_workflow.png` — Visual schematic illustrating the sequence from AI cluster workload dispatch through multi-stage power electronic conversion to utility PCC grid interface, and where the operator-to-scheduler coordination gap sits.
-* **Architecture Diagram (Figure 2):** `images/architecture_overview.png` — Context and main-running-parts view: operator service, budget channel, scheduler; runner, load-step generator, converter+storage model, SMIB grid, ZIP baseline, metrics, artifacts. Editable generator: `evidence/make_architecture_diagram.py`.
+* **Architecture Diagram (Figure 2):** `images/architecture_overview.svg` — Context and main-running-parts view rendered from the editable Mermaid source `evidence/architecture_overview.mmd` (re-render with `npx -y @mermaid-js/mermaid-cli -i evidence/architecture_overview.mmd -o images/architecture_overview.svg`). An earlier PNG version (`images/architecture_overview.png`, generator `evidence/make_architecture_diagram.py`) is kept as a fallback for viewers that do not render SVG.
 * **Feasibility spike (Section 9 evidence):** `evidence/feasibility_step.py` — averaged converter+storage + SMIB grid step-response script; recorded output quoted in Section 9.
 * **Impedance sketch (supporting, later sections):** `images/impedance_resonance.svg` — Editable sketch of overlapping source/load impedance magnitudes and phase for the deferred impedance-ratio discussion.
+* **Sequence Diagram (Figure 3):** `images/budget_sequence.svg` — Rendered from editable Mermaid source `evidence/budget_sequence.mmd` (re-render with `npx -y @mermaid-js/mermaid-cli -i evidence/budget_sequence.mmd -o images/budget_sequence.svg`). A static image is used instead of an inline Mermaid block because client-side Mermaid rendering loads slowly on GitHub.
 
 ##### Final document check
 * [ ] Terms and examples make the project understandable to a beginner.
