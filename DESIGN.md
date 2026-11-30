@@ -692,38 +692,45 @@ These are outside what the prototype handles. If they happen, the recovery claim
 
 ### 9.1 Smallest implementation path
 
-The path starts with one document and grows only after each step works.
+The path starts with one document and grows only after each step works. Each step lists what it depends on.
 
-A fixture with one Wikipedia article: an older and a newer revision, saved locally.
-An Airflow DAG with the four tasks, run on the older revision: collect, clean, extract with one model, index.
-The search CLI returns the result with its identity and provenance fields (F3, F4).
-Switch to the newer revision and run again. Search returns the newer version, and the older one can still be looked up (F1, F5, C2).
-Only then grow the fixture to about 100 documents across both sources and add the failure injector to test C1.
+| Step | What gets built or run | Depends on | Shows |
+|---|---|---|---|
+| 1 | Fixture builder saves one Wikipedia article (D17) with an older and a newer revision | Wikipedia revisions API [8] | The fixture format works |
+| 2 | Provenance store created with the records and rules from Section 6 | SQLite; Section 6 | The tables and uniqueness rules exist |
+| 3 | Airflow DAG with the four tasks, run on the older revision: collect, clean, AI extract with one model, index | Steps 1 and 2; Airflow and the Common AI provider installed; a model available, local through Ollama or hosted | Every part connects |
+| 4 | Search CLI returns the result with its identity and provenance fields | Step 3 | F3, F4 (test T1) |
+| 5 | Switch to the newer revision, then change the model, and run again | Step 4 | F1, F5, C2 (test T4) |
+| 6 | Grow the fixture to about 100 documents across Wikipedia and the eCFR | Step 5; eCFR versions [9] | The pipeline handles the full input |
+| 7 | Add the failure injector and run the crash and timeout tests | Step 6 | C1 (tests T2, T3) |
+| 8 | Build the one-record-per-run baseline and time both configurations | Step 6 | Q1 (Section 10.2) |
 
-Status: not started. No pipeline exists yet, implementation status will be reported in Assignments 5 and 6. No code exists yet.
+Steps 1 to 4 are the walking skeleton and the first goal for Assignment 5, along with the T2 demonstration. The main setup dependency is the model: if a local model through Ollama is too slow on my laptop, I will switch to a hosted model through an API key, which only changes the Airflow connection setting (Section 4.1).
+
+**Status:** not started. No pipeline code exists yet. Implementation status will be reported in Assignments 5 and 6.
 
 ### 9.2 Feasibility experiment
 
-Question. Can a uniqueness rule on the output identity, enforced by SQLite, make a crash and retry produce exactly one output per identity with no gaps, while still letting a model change create a separate output? This matters because C1 and Decision 2 both rest on it. If the store cannot enforce it, the skip check has to be built differently.
+**Question.** Can a uniqueness rule on the output identity, enforced by SQLite, make a crash and retry produce exactly one output per identity with no gaps, while still letting a model change create a separate output? This matters because C1 and Decision 2 both rest on it. If the store cannot enforce it, the skip check has to be built differently.
 
-Procedure.
+**Procedure.**
 
-In SQLite, create a table of outputs whose identity must be unique, set so that inserting an identity that already exists is ignored instead of added [10].
-Insert outputs for documents 1 to 50 with model M1, then stop. This stands in for a crash after item 50.
-Retry by inserting all 100 documents with model M1.
-Count the rows, and count how many times each identity appears.
-Insert document 7 again with model M2.
-Count again.
+1. In SQLite, create a table of outputs whose identity must be unique, set so that inserting an identity that already exists is ignored instead of added [10].
+2. Insert outputs for documents 1 to 50 with model M1, then stop. This stands in for a crash after item 50.
+3. Retry by inserting all 100 documents with model M1.
+4. Count the rows, and count how many times each identity appears.
+5. Insert document 7 again with model M2.
+6. Count again.
 
-Expected result, written before running. After step 4, there are 100 rows and each identity appears once. After step 6, there are 101 rows, and document 7 has one M1 row and one M2 row.
+**Expected result, written before running.** After step 4, there are 100 rows and each identity appears once. After step 6, there are 101 rows, and document 7 has one M1 row and one M2 row.
 
-Evidence. [I will fill this in after I run the row counts from steps 4 and 6.] 
+**Evidence.** *Not yet run; planned for Assignment 5.*
 
-Finding. [Same as above, will fill in later.]
+**Finding.** *Not yet run.*
 
-Resulting decision. If the counts match, the provenance store uses a uniqueness rule on the identity as the mechanism behind C1 and the "already complete" outcome in Section 5.2. If they do not, the store is not enough by itself, and the skip check has to happen in the task code before writing, which Assignment 4 would then design.
+**Resulting decision.** If the counts match, the provenance store uses a uniqueness rule on the identity as the mechanism behind C1 and the "already complete" outcome in Section 5.2; Section 7.1 is written on that assumption. If they do not, the store is not enough by itself, and the skip check has to happen in the task code before writing.
 
-Limits. This runs in a single process with no real crash and no Airflow. It tests the store's rule, not the whole retry.
+**Limits.** This runs in a single process with no real crash and no Airflow. It tests the store's rule, not the whole retry.
 
 ## 10 Testing and verification
 
