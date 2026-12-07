@@ -4,7 +4,7 @@ Mohammed Miad · CSC 59866 · Problem A09 · Assignment 5
 
 ## Progress note
 
-This week I defined the data and the steps behind the extraction operation. Section 6 now lists the records, their fields, how they relate, and the rules that keep each output identity unique. Section 7 gives pseudocode for the extraction step, with a normal run and an interrupted one, and explains why a retry or an overlapping run cannot create a second output. Section 8 covers three failure scenarios and two misuse cases, Section 10 plans three tests and the baseline, and Section 11 lists the main risks. I also settled the four interface details left open in Section 5, such as writing the pending record before the model call. I learned that this one choice is what lets a retry tell a started document from an untouched one. The main unresolved issue is that the feasibility experiment has not been run yet. Next I will build the smallest working path.
+This week I built the smallest working path: a Python and SQLite version of the pipeline that collects, cleans, extracts, indexes, and searches documents while recording provenance under each output identity. Airflow and the model are simulated with labeled stand-ins, and the fixture is synthetic. The normal test (T1), the crash-after-50 test (T2), the timeout test (T3), and the feasibility check all passed, and CI runs them on every push. The benchmark did not meet Q1: per-output records added a median 277.7% over the baseline, because the stand-in model takes almost no time. I learned that Q1 only means something with a real model in the loop. The main unresolved issue is connecting the real Airflow DAG and model. Next I will rerun the benchmark with a real model.
 
 **Open question.** If a pending record is never finished by any retry, should it stay pending forever or be marked abandoned after a time limit?
 
@@ -696,110 +696,89 @@ These are outside what the prototype handles. If they happen, the recovery claim
 
 ### 9.1 Smallest implementation path
 
-The path starts with one document and grows only after each step works. Each step lists what it depends on.
+| Step | What gets built or run | Status |
+|---|---|---|
+| 1 | Fixture of documents with version identifiers | **Simulated**: 100 synthetic documents stand in for saved Wikipedia and eCFR revisions |
+| 2 | Provenance store with the Section 6 records and rules | **Built** (`src/pipeline.py`) |
+| 3 | Collect, clean, extract, index run in order with a task retry | **Built**; Airflow is **simulated** by `run_pipeline()`, which retries a failed step once |
+| 4 | Search returns results with their provenance | **Built** (test T1) |
+| 5 | Newer revision and model change keep history | **Built** for the model change (test T3); a newer-revision run is **incomplete** (T4 not yet run) |
+| 6 | Failure injector and crash test | **Built** (test T2) |
+| 7 | Baseline and benchmark | **Built** (Section 10.3) |
+| 8 | Real Airflow DAG, Common AI provider, real model, fixture builder for live Wikipedia and eCFR pages | **Blocked for this checkpoint**: not set up yet; planned for Assignment 6 and Semester II |
 
-| Step | What gets built or run | Depends on | Shows |
-|---|---|---|---|
-| 1 | Fixture builder saves one Wikipedia article (D17) with an older and a newer revision | Wikipedia revisions API [8] | The fixture format works |
-| 2 | Provenance store created with the records and rules from Section 6 | SQLite; Section 6 | The tables and uniqueness rules exist |
-| 3 | Airflow DAG with the four tasks, run on the older revision: collect, clean, AI extract with one model, index | Steps 1 and 2; Airflow and the Common AI provider installed; a model available, local through Ollama or hosted | Every part connects |
-| 4 | Search CLI returns the result with its identity and provenance fields | Step 3 | F3, F4 (test T1) |
-| 5 | Switch to the newer revision, then change the model, and run again | Step 4 | F1, F5, C2 (test T4) |
-| 6 | Grow the fixture to about 100 documents across Wikipedia and the eCFR | Step 5; eCFR versions [9] | The pipeline handles the full input |
-| 7 | Add the failure injector and run the crash and timeout tests | Step 6 | C1 (tests T2, T3) |
-| 8 | Build the one-record-per-run baseline and time both configurations | Step 6 | Q1 (Section 10.2) |
+The working path carries one real operation end to end: a document is collected, cleaned, run through the extraction step, indexed, and found by search with its full provenance, which is requirement F4. The extraction step uses `stub_model()`, a deterministic stand-in that returns the same typed fields the real model would, so the provenance logic can be tested before the model is connected.
 
-Steps 1 to 4 are the walking skeleton and the first goal for Assignment 5, along with the T2 demonstration. The main setup dependency is the model: if a local model through Ollama is too slow on my laptop, I will switch to a hosted model through an API key, which only changes the Airflow connection setting (Section 4.1).
+**Run instructions:** see [README.md](README.md). One command, `python tests/run_tests.py`, runs every test and the benchmark and writes raw evidence to [evidence/](evidence/).
 
-**Status:** not started. No pipeline code exists yet. Implementation status will be reported in Assignments 5 and 6.
+**Continuous integration:** [.github/workflows/ci.yml](.github/workflows/ci.yml) runs the same command on every push and saves `evidence/` as a build artifact. Recorded run: commit `[commit]`, result `[passed/failed]`, output in the Actions log for that commit.
 
 ### 9.2 Feasibility experiment
 
-**Question.** Can a uniqueness rule on the output identity, enforced by SQLite, make a crash and retry produce exactly one output per identity with no gaps, while still letting a model change create a separate output? This matters because C1 and Decision 2 both rest on it. If the store cannot enforce it, the skip check has to be built differently.
+**Question.** Can a uniqueness rule on the output identity, enforced by SQLite, make a crash and retry produce exactly one output per identity with no gaps, while still letting a model change create a separate output?
 
-**Procedure.**
+**Procedure.** Create a table whose identity must be unique, with inserts of an existing identity ignored [10]. Insert documents 1 to 50 with model M1, retry all 100 with M1, count, then insert document 7 with M2 and count again.
 
-1. In SQLite, create a table of outputs whose identity must be unique, set so that inserting an identity that already exists is ignored instead of added [10].
-2. Insert outputs for documents 1 to 50 with model M1, then stop. This stands in for a crash after item 50.
-3. Retry by inserting all 100 documents with model M1.
-4. Count the rows, and count how many times each identity appears.
-5. Insert document 7 again with model M2.
-6. Count again.
+**Expected result, written before running.** 100 rows after the retry, each once; 101 rows after adding D7 with M2.
 
-**Expected result, written before running.** After step 4, there are 100 rows and each identity appears once. After step 6, there are 101 rows, and document 7 has one M1 row and one M2 row.
+**Evidence (observed).** "after step 4: 100 rows, max copies of one identity 1; after step 6: 101 rows; D7 rows ['D7/M1', 'D7/M2']" ([evidence/test_log.txt](evidence/test_log.txt)).
 
-**Evidence.** *Not yet run; planned for Assignment 5.*
+**Finding.** The rule behaves as expected.
 
-**Finding.** *Not yet run.*
+**Resulting decision.** The provenance store uses the uniqueness rule as the mechanism behind C1 and the "already complete" outcome, as Section 7.1 assumed.
 
-**Resulting decision.** If the counts match, the provenance store uses a uniqueness rule on the identity as the mechanism behind C1 and the "already complete" outcome in Section 5.2; Section 7.1 is written on that assumption. If they do not, the store is not enough by itself, and the skip check has to happen in the task code before writing.
+**Limits.** A single process with no real crash and no Airflow.
 
-**Limits.** This runs in a single process with no real crash and no Airflow. It tests the store's rule, not the whole retry.
+### 9.3 How the build matches Sections 4 to 8
+
+- **Section 4:** the running parts are as designed, except Airflow and the model service, which are simulated in-process (9.1).
+- **Section 5:** the extraction contract and its outcomes are implemented as written. The 10- and 20-second waits between attempts are skipped in the stand-in.
+- **Section 6:** the tables and rules R1 to R10 are implemented as SQLite constraints and code. One gap: the settings record is passed in as values rather than stored as a table row.
+- **Section 7:** the pseudocode is implemented in `extract_fields()`. The clean step follows the same pattern.
+- **Section 8:** A1 (crash after 50) and A2 (timeout) are demonstrated in T2 and T3. M3 (an edited fixture file) has a content-hash check in the clean step but is not yet tested.
 
 ## 10 Testing and verification
 
 All tests below are **planned**. None has been run, and the expected results were written before running. The adverse test (T2) will be demonstrated in Assignment 5. Each test starts from a clean provenance store and the same saved fixture, and records the code revision and settings used.
 
-### 10.1 Test specifications
+### 10.1 Normal test: T1
 
-**T1. Normal run (F1 to F4)**
-- **Setup:** fixture with one Wikipedia article, document D17, with an older and a newer revision; settings clean-0.3, model-a, extract-v1.
-- **Input and procedure:** run the pipeline on the older revision, then search for its effective date.
-- **Expected result:** one document version record, one complete cleaned-text record, one complete AI output record with fields, and one index entry. The search result names the source address, revision, collection time, cleaning version, model, and prompt, all matching the stored records.
-- **How I check it:** query the provenance store and compare the search output with the records.
-- **Limits:** one document and no failures; it shows that the parts connect, not that retries are safe.
+- **Requirement:** F1 to F4.
+- **Setup:** one document, D1 revision rev-1001; settings clean-0.3, model-a, extract-v1; empty store.
+- **Expected (written before running):** one record in each of document version, cleaned text, AI output, and index entry; one search hit naming rev-1001, the cleaning version, model, and prompt.
+- **Observed:** record counts `{document_version: 1, cleaned_text: 1, ai_output: 1, index_entry: 1}`; one hit with `fields_identity` `D1/rev-1001/clean-0.3/model-a/extract-v1` and effective date 2025-07-01. **Passed.**
+- **Code revision:** `[commit]`.
+- **Raw evidence:** [evidence/t1_result.json](evidence/t1_result.json), [evidence/test_log.txt](evidence/test_log.txt).
 
-**T2. Crash and retry (C1), the selected adverse scenario**
-- **Setup:** 100-document fixture; failure injector set to stop the clean step after item 50.
-- **Input and procedure:** run the pipeline. After the clean step fails, record the cleaned-text identities and their statuses. Let Airflow retry the task, then record them again.
-- **Expected result:** before the retry, 50 complete records and at most one pending. After the retry, exactly 100 complete records, each identity appearing once, with no identity missing.
-- **How I check it:** count records per identity and compare the list with the 100 expected identities. Save the counts, the identity lists, and the Airflow task log in `evidence/`.
-- **Limits:** one crash point in one step. It does not show that every possible crash point is safe.
+### 10.2 Selected adverse test: T2, crash after item 50 (C1)
 
-**T3. Model timeout and mixed-version retry (C1, C2, F5)**
-- **Setup:** document D7 version 2 already has a complete output from model M1. Settings changed to M2. The failure injector forces the first M2 call to time out.
-- **Input and procedure:** run the AI extract step, then let it retry.
-- **Expected result:** after the timeout, the M2 identity is pending with one attempt and no fields. After the retry, it is complete with two attempts. There is exactly one M2 record and one M1 record for D7 version 2, and the M1 record is unchanged. Search returns the M2 output.
-- **How I check it:** read both AI output records before and after, and compare the M1 record's fields and timestamps.
-- **Limits:** the timeout is simulated, not a real slow model.
+- **Setup:** 100 documents; failure injector set to stop the clean step after saving 50 items.
+- **Expected (written before running):** 50 complete records and at most one pending before the retry; exactly 100 complete after, each identity once, none missing.
+- **Observed:** the clean step failed with "injected crash after saving 50 items." Saved state before the retry: `{complete: 50}`. After the retry: `{complete: 100}`, 0 duplicate identities, 0 missing. **Passed.**
+- **Caller-visible outcome:** the first attempt of the clean step reports a failure; the retry completes, and search afterward covers all 100 documents.
+- **Code revision:** `[commit]`.
+- **Raw evidence:** [evidence/t2_result.json](evidence/t2_result.json) (lists all 100 identities), [evidence/test_log.txt](evidence/test_log.txt).
 
-**T4. Source edit and model change keep history (C2, F1)**
-- **Setup:** T1 completed on D17's older revision.
-- **Input and procedure:** collect the newer revision and run the pipeline, then change the model and run it again.
-- **Expected result:** the older revision's records are unchanged. New records exist for the newer revision, and then for the new model. Search returns the newest revision with the active model, and the older outputs can still be looked up by identity.
-- **How I check it:** compare the older records before and after, field by field.
-- **Limits:** one edit and one model change.
+**Also run: T3, model timeout and mixed-version retry.** D7 with M1 completed; the first M2 call timed out and the second succeeded (status complete, 2 attempts); a repeat call returned "already complete"; exactly two AI output rows; the M1 row was unchanged; search used the M2 output. **Passed.** T4 and T5 are not yet run.
 
-**T5. Prompt edited without a new name (misuse M1)**
-- **Setup:** one complete output with prompt extract-v1.
-- **Input and procedure:** change the prompt's wording but keep the name extract-v1, then run the AI extract step on a new document.
-- **Expected result:** the operation stops with a prompt-mismatch outcome before calling the model, and no new fields are saved under extract-v1.
-- **How I check it:** read the task log and confirm no new AI output record has the changed prompt's text saved under the old name.
-- **Limits:** checks only the hash comparison, not every way a prompt could be misused.
+### 10.3 Benchmark against the baseline (Q1)
 
-### 10.2 Baseline and measurement method (Q1)
+- **Measured:** total time in seconds to process 100 documents, from the start of the run to the end of indexing, using `time.perf_counter()`.
+- **Baseline (A):** one record per run, stored copies overwritten. **Candidate (B):** per-output records, as designed.
+- **Workload:** 100 synthetic documents, the stub model, an empty store each run, 3 runs of each.
+- **Environment:** Python 3.13.18, SQLite 3.53.1, Linux x86_64 (recorded in [evidence/benchmark.json](evidence/benchmark.json)).
 
-- **Question:** how much extra time do per-output provenance records add?
-- **Baseline:** configuration A from Section 3, one record per run, which overwrites old copies and keeps no per-output records.
-- **Candidate:** configuration B, per-output records, as designed in Sections 6 and 7.
-- **Workload:** the same 100-document fixture, the same cleaning code, the same model and prompt, starting from an empty store each time.
-- **Measurement:** total run time in seconds, from the start of the Airflow run to the end of the index task, taken from the run log (Section 6.1). Model call time is counted in both configurations.
-- **Runs:** three runs of each configuration, all six times reported.
-- **Pass rule:** Q1 passes only if the median overhead of B over A is at most 25% and none of the six runs failed. A failed run counts as a miss, not as a run to drop.
-- **Environment recorded with the results:** laptop model, operating system, Airflow and Python versions, the model used, and whether the model runs locally or as a hosted service.
-- **Limits:** a local laptop with one worker. The model call is likely to dominate the time, so the result says more about record overhead next to a slow model than about record overhead alone.
+| Run | A, baseline (s) | B, per-output (s) |
+|---|---|---|
+| 1 | 0.3866 | 1.4763 |
+| 2 | 0.3864 | 1.4456 |
+| 3 | 0.3949 | 1.4603 |
+| **Median** | **0.3866** | **1.4603** |
 
-### 10.3 Requirements to tests
-
-| Requirement | Design | Test | Status |
-|---|---|---|---|
-| F1 Keep earlier versions | Document version record, R1 | T1, T4 | Planned |
-| F2, F3 Record what produced each output | Cleaned text and AI output records | T1 | Planned |
-| F4 Results show provenance | Index entry, search CLI | T1 | Planned |
-| F5 Current output by policy | Index entry, R10 | T3, T4 | Planned |
-| C1 Each identity exactly once | R3, R7, Section 7.1 | T2, T3; feasibility experiment 9.2 | Planned |
-| C2 History never rewritten | R9, new identity per model | T3, T4, T5 | Planned |
-| Q1 Overhead at most 25% | Section 7.1 cost note | Section 10.2 | Planned; target only |
+- **Result (observed):** median overhead **277.7%**. No runs failed. **Q1's 25% target is not met in this setup.**
+- **What it shows:** the per-output records cost about 1.1 seconds per 100 documents, roughly 11 ms per document.
+- **What it does not show:** the real overhead with a real model. The stub model takes almost no time, so the record-keeping is most of the total. With a real model call taking seconds per document, 11 ms per document would be a small share. That is the comparison Q1 is really about.
+- **Correction plan:** (1) rerun the benchmark with the real model connected; (2) if overhead is still high, group each document's record writes into one transaction instead of one write per statement, the response already listed in Section 11.
 
 ## 11 Operation maintenance and future work
 
@@ -822,6 +801,19 @@ All tests below are **planned**. None has been run, and the expected results wer
 - **Rebuilding the search index** is safe at any time, because it is derived from the provenance store (Section 6.3).
 - **Diagnosing a failed run:** Airflow's task log shows which identities failed and why, and the provenance store shows each identity's status and attempt count.
 - **Versions to record:** Airflow, the Common AI provider, Python, SQLite, and the model, since a change to any of them can change results.
+
+### 11.3 Startup (draft)
+
+1. Install Python 3.11 or later. Nothing else is needed for the current prototype.
+2. From the project folder, run `python tests/run_tests.py`.
+3. Check the final line ("N passed, 0 failed") and the files in `evidence/`.
+
+### 11.4 Recovery (draft)
+
+- **A step crashed partway:** run it again. Identities already complete are skipped, so the retry finishes the rest without duplicates (shown in T2).
+- **A model call timed out:** run the extract step again. Pending identities are retried, up to 3 attempts in total (shown in T3).
+- **An identity is marked failed:** it stays failed. To redo it, change the prompt or model version, which creates a new identity rather than editing the failed one.
+- **The provenance file is corrupted or deleted:** there is no backup in the prototype; rerun from the fixture into an empty store. This is an excluded condition (Section 8.4).
 
 ## 12 Revision history and references
 
