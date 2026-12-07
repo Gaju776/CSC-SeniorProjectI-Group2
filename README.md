@@ -8,7 +8,7 @@ admission control, a static ZIP baseline, and artifact output.
 ## Requirements
 
 - Python 3.11+ (developed on 3.14)
-- `pip install -r requirements.txt` (numpy, scipy; pinned)
+- `pip install -r requirements.txt` (numpy, scipy, matplotlib; pinned)
 
 ## Run
 
@@ -34,6 +34,17 @@ Artifacts are written to `results/<run_id>/`:
 `metrics.json`, `scheduler_report.json`, `run_log.txt`.
 
 Re-run any artifact set with the same `rng_seed` for identical results.
+
+## Figures
+
+```bash
+python evidence/plot_results.py   # writes evidence/figures/*.png
+```
+
+Regenerates the three result figures cited in `DESIGN.md` Section 10:
+`case_s_timeseries.png` (normal run, dynamic vs ZIP),
+`t3_message_conditions.png` (adverse comparison), `case_u_unstable.png`
+(unstable-case collapse). Requires the results to exist first.
 
 ## What is real vs simulated
 

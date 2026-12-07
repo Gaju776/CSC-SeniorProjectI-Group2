@@ -6,11 +6,11 @@
   "v_dc_min_V": 799.48,
   "zip_v_pcc_post_V": 7436.08,
   "dynamic_vs_zip_delta_V": -827.35,
-  "e_in_J": 351887492.5,
+  "e_in_J": 351887492.2,
   "e_load_J": 584997500.0,
-  "e_batt_delivered_J": 243479708.3,
+  "e_batt_delivered_J": 243479709.1,
   "e_loss_J": 10369100.3,
-  "e_expected_J": 351886892.0,
+  "e_expected_J": 351886891.2,
   "energy_imbalance": 0.0,
   "scheduler": {
     "latest_accepted": {
@@ -85,7 +85,7 @@
     "ignored_messages": []
   },
   "nfev": 14797,
-  "wall_time_s": 0.833,
+  "wall_time_s": 0.954,
   "energy_check": "not_evaluated",
   "status": "UNSTABLE/NONPHYSICAL",
   "status_detail": "v_dc range [-4743.7,894.5]V outside bounds"

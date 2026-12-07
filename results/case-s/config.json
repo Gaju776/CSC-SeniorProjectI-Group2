@@ -1,7 +1,7 @@
 {
   "run_id": "case-s",
   "simulator_version": "0.1.0",
-  "python": "3.14.0",
+  "python": "3.14.2",
   "numpy": "2.4.4",
   "scipy": "1.17.1",
   "config": {

@@ -27,7 +27,7 @@
     "ignored_messages": []
   },
   "nfev": 13726,
-  "wall_time_s": 1.057,
+  "wall_time_s": 0.951,
   "energy_check": "passed",
   "status": "ok"
 }
