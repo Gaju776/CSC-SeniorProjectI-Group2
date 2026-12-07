@@ -711,7 +711,7 @@ The working path carries one real operation end to end: a document is collected,
 
 **Run instructions:** see [README.md](README.md). One command, `python tests/run_tests.py`, runs every test and the benchmark and writes raw evidence to [evidence/](evidence/).
 
-**Continuous integration:** [.github/workflows/ci.yml](.github/workflows/ci.yml) runs the same command on every push and saves `evidence/` as a build artifact. Recorded run: commit `[commit]`, result `[passed/failed]`, output in the Actions log for that commit.
+**Continuous integration:** [.github/workflows/ci.yml](.github/workflows/ci.yml) runs the same command on every push and saves `evidence/` as a build artifact. Recorded run: commit `a0b44ec` on branch Mohammed_Miad, result **passed** (job "test", 20 s total, all four checks passed), with that run's evidence saved as its build artifact. Earlier runs on commits that did not yet include `tests/run_tests.py` failed as expected, because the test file was missing.
 
 ### 9.2 Feasibility experiment
 
@@ -721,7 +721,7 @@ The working path carries one real operation end to end: a document is collected,
 
 **Expected result, written before running.** 100 rows after the retry, each once; 101 rows after adding D7 with M2.
 
-**Evidence (observed).** "after step 4: 100 rows, max copies of one identity 1; after step 6: 101 rows; D7 rows ['D7/M1', 'D7/M2']" ([evidence/test_log.txt](evidence/test_log.txt)).
+**Evidence (observed).** "after step 4: 100 rows, max copies of one identity 1; after step 6: 101 rows; D7 rows ['D7/M1', 'D7/M2']" ([evidence/test_log.txt](evidence/test_log.txt)). Also passed in CI on commit `a0b44ec`.
 
 **Finding.** The rule behaves as expected.
 
@@ -739,7 +739,7 @@ The working path carries one real operation end to end: a document is collected,
 
 ## 10 Testing and verification
 
-All tests below are **planned**. None has been run, and the expected results were written before running. The adverse test (T2) will be demonstrated in Assignment 5. Each test starts from a clean provenance store and the same saved fixture, and records the code revision and settings used.
+T1, T2, and T3 have now been run on the working path, with expected results written before running. T4 and T5 are still planned. Each test starts from a clean provenance store and the same fixture, and records the code revision and settings used.
 
 ### 10.1 Normal test: T1
 
@@ -747,7 +747,7 @@ All tests below are **planned**. None has been run, and the expected results wer
 - **Setup:** one document, D1 revision rev-1001; settings clean-0.3, model-a, extract-v1; empty store.
 - **Expected (written before running):** one record in each of document version, cleaned text, AI output, and index entry; one search hit naming rev-1001, the cleaning version, model, and prompt.
 - **Observed:** record counts `{document_version: 1, cleaned_text: 1, ai_output: 1, index_entry: 1}`; one hit with `fields_identity` `D1/rev-1001/clean-0.3/model-a/extract-v1` and effective date 2025-07-01. **Passed.**
-- **Code revision:** `[commit]`.
+- **Code revision:** `a0b44ec` (also passed in CI on that commit).
 - **Raw evidence:** [evidence/t1_result.json](evidence/t1_result.json), [evidence/test_log.txt](evidence/test_log.txt).
 
 ### 10.2 Selected adverse test: T2, crash after item 50 (C1)
@@ -756,7 +756,7 @@ All tests below are **planned**. None has been run, and the expected results wer
 - **Expected (written before running):** 50 complete records and at most one pending before the retry; exactly 100 complete after, each identity once, none missing.
 - **Observed:** the clean step failed with "injected crash after saving 50 items." Saved state before the retry: `{complete: 50}`. After the retry: `{complete: 100}`, 0 duplicate identities, 0 missing. **Passed.**
 - **Caller-visible outcome:** the first attempt of the clean step reports a failure; the retry completes, and search afterward covers all 100 documents.
-- **Code revision:** `[commit]`.
+- **Code revision:** `a0b44ec` (also passed in CI on that commit).
 - **Raw evidence:** [evidence/t2_result.json](evidence/t2_result.json) (lists all 100 identities), [evidence/test_log.txt](evidence/test_log.txt).
 
 **Also run: T3, model timeout and mixed-version retry.** D7 with M1 completed; the first M2 call timed out and the second succeeded (status complete, 2 attempts); a repeat call returned "already complete"; exactly two AI output rows; the M1 row was unchanged; search used the M2 output. **Passed.** T4 and T5 are not yet run.
@@ -766,7 +766,7 @@ All tests below are **planned**. None has been run, and the expected results wer
 - **Measured:** total time in seconds to process 100 documents, from the start of the run to the end of indexing, using `time.perf_counter()`.
 - **Baseline (A):** one record per run, stored copies overwritten. **Candidate (B):** per-output records, as designed.
 - **Workload:** 100 synthetic documents, the stub model, an empty store each run, 3 runs of each.
-- **Environment:** Python 3.13.18, SQLite 3.53.1, Linux x86_64 (recorded in [evidence/benchmark.json](evidence/benchmark.json)).
+- **Environment:** Python 3.13.18, SQLite 3.53.1, Linux x86_64 (recorded in [evidence/benchmark.json](evidence/benchmark.json)). The CI run on commit `a0b44ec` repeated the benchmark on GitHub's Ubuntu runner with Python 3.12; its timings are saved in that run's evidence artifact and are not compared directly with the table below.
 
 | Run | A, baseline (s) | B, per-output (s) |
 |---|---|---|
