@@ -744,7 +744,7 @@ It supports requirement **F2** (a command reaches the drone and is acknowledged)
 
 **Code revision.** Prototype v0.2, code fingerprint `edab9f7699f1` (SHA-256 of each file in [prototype/evidence/manifest.txt](prototype/evidence/manifest.txt)).
 
-**CI check.** [.github/workflows/ci.yml](.github/workflows/ci.yml) installs the packages, runs the nine unit tests, and runs the quick end-to-end test on every push. Before committing, I ran the same steps on a clean copy: 9 of 9 unit tests passed and the end-to-end run ended with `REQUIRED TESTS: PASS`, exit code 0 ([prototype/evidence/ci_local_run.txt](prototype/evidence/ci_local_run.txt)). The GitHub Actions run for this commit is recorded in Section 12.1.
+**CI check.** [.github/workflows/ci.yml](.github/workflows/ci.yml) installs the packages, runs the nine unit tests, and runs the quick end-to-end test on every push. Before committing, I ran the same steps on a clean copy: 9 of 9 unit tests passed and the end-to-end run ended with `REQUIRED TESTS: PASS`, exit code 0 ([prototype/evidence/ci_local_run.txt](prototype/evidence/ci_local_run.txt)). On GitHub, [Actions run #12](https://github.com/Gaju776/CSC-SeniorProjectI-Group2/actions/runs/47946265586) on commit `94a977c` passed with the same results (Section 12.1).
 
 ## 10 Testing and verification
 
@@ -882,7 +882,7 @@ All runs: prototype v0.2, one computer (Linux, x86-64, Python 3.13), everything 
 | November 30, 2026 | Added Section 6 (records, persistence, rules), Section 7 (pseudocode, three sequences, overlap), Section 8 (adverse scenarios and misuse cases), Section 10 (test plan, baseline, traceability), and Section 11 (risks and maintenance); refined Section 9.1 with dependencies. | Assignment 4. |
 | November 30, 2026 | Resolved the Section 5.2 open items: counter blocks, RESYNC after restart, key record format, new `STORAGE_FAILED` and `UNKNOWN_SENDER` errors. | The data design answered questions left open in Assignment 3. |
 | December 7, 2026 | Built the end-to-end path (prototype v0.2) with tests, CI workflow, and evidence; added Sections 4.5, 9.4, 10.4, 11.3; marked built, simulated, incomplete, and blocked parts in Sections 4 to 9. | Assignment 5. |
-| December 7, 2026 | CI: GitHub Actions run of `prototype-tests` for this commit: *add the run number and result from the Actions tab here after pushing*. | Record of the CI check. |
+| December 7, 2026 | CI: [GitHub Actions run #12](https://github.com/Gaju776/CSC-SeniorProjectI-Group2/actions/runs/47946265586) of `.github/workflows/ci.yml` on commit `94a977c` **passed**: 9 of 9 unit tests OK; quick end-to-end run `REQUIRED TESTS: PASS` (TS1 PASS, TS3 with saved counters PASS, TS3 without the counter file FAIL as expected); 0.064 ms median added by protection on the CI machine. | Record of the CI check. |
 
 ### 12.2 Response to feedback
 
