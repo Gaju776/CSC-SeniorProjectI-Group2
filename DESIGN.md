@@ -1,6 +1,6 @@
 # Source-Version Traceability for Search Over Changing Public Documents
 
-Mohammed Miad · CSC 59866 · Problem A09 · Assignment 4
+Mohammed Miad · CSC 59866 · Problem A09 · Assignment 5
 
 ## Progress note
 
@@ -109,8 +109,6 @@ Airflow's Common AI provider offers a third relevant approach for the AI step. I
 
 ### 1.8 Scope
 
-### 1.8 Scope
-
 The prototype uses two public sources with one search task. The sources are Wikipedia articles, where every edit gets a revision ID, and sections of the Electronic Code of Federal Regulations (eCFR), which keeps dated versions of each regulation [8], [9]. Both keep their history, so an edit can be tested without changing a live site: the fixture holds an older and a newer version of each chosen page, and switching from one to the other stands in for an edit. The fixture is a saved snapshot of about 100 documents split between the two sources, so every test run starts from the same input. The search task is a keyword search that can also filter by an extracted field, such as all documents that give a particular effective date.
 
 The question is which details each processed document and each AI output must carry for every result to stay traceable after one document changes and one processing step is interrupted on purpose and retried. Section 5.3 lists the minimum fields, and Section 6 defines the full records. The prototype passes if every result and every AI-extracted field names its correct document version and processing version, with nothing missing or repeated.
@@ -126,6 +124,8 @@ The question is which details each processed document and each AI output must ca
 ## 2 Requirements and system specification
 
 This section states what the pipeline must do, not how. Requirement IDs use three letters from the handbook: F for a functional requirement (something the pipeline does), C for a correctness rule (something that must never go wrong), and Q for a quality target (how well it must perform). The acceptance checks are planned procedures; none has been run yet.
+
+An output's **identity**, used throughout this section, is the combination of what it was made from and what made it. For cleaned text, that is the document ID, document version, and cleaning version. For AI-extracted fields, it adds the model and the prompt version. For example, `D7/v2/clean-0.3/M1/extract-v1` names the fields that model M1 extracted from version 2 of document D7. Two outputs with the same identity are the same output; changing any part gives a different one. A document version is the source's own version identifier (a Wikipedia revision ID or an eCFR version date), and the pipeline also stores a hash of the content so a new identifier with unchanged text can be recognized.
 
 ### 2.1 Requirements
 
