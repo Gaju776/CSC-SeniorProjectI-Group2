@@ -1,0 +1,64 @@
+{
+  "normal": {
+    "ack_received": true,
+    "round_trip_ms": 3.387,
+    "autopilot_mode": "RTL",
+    "plain_frame_bytes": 45,
+    "protected_frame_bytes": 65,
+    "command_bytes_readable_on_link": false,
+    "rejected_at_drone": [],
+    "passed": true
+  },
+  "restart_saved": {
+    "captured_counter": 5,
+    "replay_executed_by_autopilot": false,
+    "drone_rejections_after_restart": [
+      "REPLAYED"
+    ],
+    "next_real_command_acknowledged": true,
+    "gcs_next_counter_after_resync": 258,
+    "drone_restart_floor": 512,
+    "any_counter_reused_by_gcs": false,
+    "counters_reused_by_drone_after_restart": [],
+    "counter_file_writes_gcs": 4,
+    "passed": true
+  },
+  "restart_without_file": {
+    "captured_counter": 5,
+    "replay_executed_by_autopilot": true,
+    "drone_rejections_after_restart": [],
+    "next_real_command_acknowledged": false,
+    "gcs_next_counter_after_resync": 7,
+    "drone_restart_floor": 256,
+    "any_counter_reused_by_gcs": false,
+    "counters_reused_by_drone_after_restart": [
+      1,
+      2,
+      3
+    ],
+    "counter_file_writes_gcs": 2,
+    "passed": false
+  },
+  "benchmark": {
+    "baseline (plain MAVLink, proxies pass through)": {
+      "commands": 1000,
+      "acknowledged": 1000,
+      "timeouts": 0,
+      "median_ms": 0.211,
+      "p95_ms": 0.27,
+      "max_ms": 3.488,
+      "link_bytes_per_command": 60.0
+    },
+    "protected": {
+      "commands": 1000,
+      "acknowledged": 1000,
+      "timeouts": 0,
+      "median_ms": 0.34,
+      "p95_ms": 0.425,
+      "max_ms": 3.81,
+      "link_bytes_per_command": 100.0
+    },
+    "added_median_ms": 0.129,
+    "added_p95_ms": 0.155
+  }
+}

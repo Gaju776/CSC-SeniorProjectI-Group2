@@ -1,0 +1,17 @@
+approach,message,payload_bytes,bytes_on_link,added_bytes
+A. No protection,HEARTBEAT,9,21,12
+A. No protection,ATTITUDE,28,40,12
+A. No protection,COMMAND_LONG,33,45,12
+A. No protection,Largest MAVLink payload,255,267,12
+B. MAVLink 2 signing (SHA-256),HEARTBEAT,9,34,25
+B. MAVLink 2 signing (SHA-256),ATTITUDE,28,53,25
+B. MAVLink 2 signing (SHA-256),COMMAND_LONG,33,58,25
+B. MAVLink 2 signing (SHA-256),Largest MAVLink payload,255,280,25
+"C. AEAD, ChaCha20-Poly1305",HEARTBEAT,9,41,32
+"C. AEAD, ChaCha20-Poly1305",ATTITUDE,28,60,32
+"C. AEAD, ChaCha20-Poly1305",COMMAND_LONG,33,65,32
+"C. AEAD, ChaCha20-Poly1305",Largest MAVLink payload,255,287,32
+"C. AEAD, AES-128-GCM",HEARTBEAT,9,41,32
+"C. AEAD, AES-128-GCM",ATTITUDE,28,60,32
+"C. AEAD, AES-128-GCM",COMMAND_LONG,33,65,32
+"C. AEAD, AES-128-GCM",Largest MAVLink payload,255,287,32

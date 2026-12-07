@@ -1,0 +1,13 @@
+operation,message,payload_bytes,median_us_per_message,min_us,max_us
+"B. Signing: SHA-256 signature, sign + verify",HEARTBEAT,9,1.06,1.06,1.14
+C. ChaCha20-Poly1305: encrypt + decrypt,HEARTBEAT,9,3.23,3.15,3.27
+C. AES-128-GCM: encrypt + decrypt,HEARTBEAT,9,1.16,1.13,1.2
+"B. Signing: SHA-256 signature, sign + verify",ATTITUDE,28,1.13,1.02,1.37
+C. ChaCha20-Poly1305: encrypt + decrypt,ATTITUDE,28,3.48,2.56,3.68
+C. AES-128-GCM: encrypt + decrypt,ATTITUDE,28,0.89,0.89,0.9
+"B. Signing: SHA-256 signature, sign + verify",COMMAND_LONG,33,0.78,0.77,0.8
+C. ChaCha20-Poly1305: encrypt + decrypt,COMMAND_LONG,33,2.49,2.47,3.34
+C. AES-128-GCM: encrypt + decrypt,COMMAND_LONG,33,1.14,1.13,1.19
+"B. Signing: SHA-256 signature, sign + verify",Largest MAVLink payload,255,1.26,1.23,1.29
+C. ChaCha20-Poly1305: encrypt + decrypt,Largest MAVLink payload,255,3.3,3.28,3.36
+C. AES-128-GCM: encrypt + decrypt,Largest MAVLink payload,255,1.16,1.15,1.18

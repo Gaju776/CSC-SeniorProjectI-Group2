@@ -1,0 +1,61 @@
+Local CI run (same steps as .github/workflows/ci.yml), 2026-12-07 17:47:39 EST
+$ pip install -r requirements.txt
+$ python -m unittest discover -s tests -v
+test_altered_frame_rejected (test_secure_link.SecureLinkTests.test_altered_frame_rejected) ... ok
+test_counter_file_written_once_per_block (test_secure_link.SecureLinkTests.test_counter_file_written_once_per_block) ... ok
+test_late_packet_inside_window_accepted (test_secure_link.SecureLinkTests.test_late_packet_inside_window_accepted) ... ok
+test_no_counter_reuse_after_restart (test_secure_link.SecureLinkTests.test_no_counter_reuse_after_restart) ... ok
+test_replay_after_restart_rejected (test_secure_link.SecureLinkTests.test_replay_after_restart_rejected) ... ok
+test_replay_rejected (test_secure_link.SecureLinkTests.test_replay_rejected) ... ok
+test_resync_moves_sender_past_floor (test_secure_link.SecureLinkTests.test_resync_moves_sender_past_floor) ... ok
+test_valid_command_accepted (test_secure_link.SecureLinkTests.test_valid_command_accepted) ... ok
+test_wrong_key_rejected (test_secure_link.SecureLinkTests.test_wrong_key_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 9 tests in 0.028s
+
+OK
+$ python run_end_to_end.py --quick
+run started 2026-12-07 17:47:39; python 3.13.18; Linux-6.18.44-fc-v1300-x86_64-with-glibc2.39; x86_64; block size 256
+
+== TS1 normal operation ==
+  ack_received: True
+  round_trip_ms: 3.369
+  autopilot_mode: RTL
+  plain_frame_bytes: 45
+  protected_frame_bytes: 65
+  command_bytes_readable_on_link: False
+  rejected_at_drone: []
+  RESULT: PASS
+
+== TS3 drone proxy restart (saved counters) ==
+  captured_counter: 5
+  replay_executed_by_autopilot: False
+  drone_rejections_after_restart: ['REPLAYED']
+  next_real_command_acknowledged: True
+  gcs_next_counter_after_resync: 258
+  drone_restart_floor: 512
+  any_counter_reused_by_gcs: False
+  counters_reused_by_drone_after_restart: []
+  counter_file_writes_gcs: 4
+  RESULT: PASS
+
+== TS3 drone proxy restart (counter file deleted before restart) ==
+  captured_counter: 5
+  replay_executed_by_autopilot: True
+  drone_rejections_after_restart: []
+  next_real_command_acknowledged: False
+  gcs_next_counter_after_resync: 7
+  drone_restart_floor: 256
+  any_counter_reused_by_gcs: False
+  counters_reused_by_drone_after_restart: [1, 2, 3]
+  counter_file_writes_gcs: 2
+  RESULT: FAIL
+
+== TS5 benchmark: 100 commands, command-to-acknowledgment round trip ==
+  baseline (plain MAVLink, proxies pass through): {'commands': 100, 'acknowledged': 100, 'timeouts': 0, 'median_ms': 0.213, 'p95_ms': 0.292, 'max_ms': 0.481, 'link_bytes_per_command': 60.0}
+  protected: {'commands': 100, 'acknowledged': 100, 'timeouts': 0, 'median_ms': 0.342, 'p95_ms': 0.598, 'max_ms': 1.187, 'link_bytes_per_command': 100.0}
+  added by protection: median 0.129 ms, 95th percentile 0.306 ms
+
+REQUIRED TESTS: PASS
+exit code: 0

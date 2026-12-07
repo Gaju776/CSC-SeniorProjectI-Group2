@@ -1,0 +1,35 @@
+test,description,approach,expected,result,observed
+T1,Valid command accepted,A. No protection,accept,PASS,"accepted, payload intact"
+T1,Valid command accepted,B. MAVLink 2 signing,accept,PASS,"accepted, payload intact"
+T1,Valid command accepted,"C1. AEAD, strict counter",accept,PASS,"accepted, payload intact"
+T1,Valid command accepted,"C2. AEAD, 64-message window",accept,PASS,"accepted, payload intact"
+T2,Altered command rejected,A. No protection,reject,FAIL,ok
+T2,Altered command rejected,B. MAVLink 2 signing,reject,PASS,bad signature
+T2,Altered command rejected,"C1. AEAD, strict counter",reject,PASS,failed authentication
+T2,Altered command rejected,"C2. AEAD, 64-message window",reject,PASS,failed authentication
+T3,Command from wrong-key device rejected,A. No protection,reject,FAIL,no key exists; any device is accepted
+T3,Command from wrong-key device rejected,B. MAVLink 2 signing,reject,PASS,bad signature
+T3,Command from wrong-key device rejected,"C1. AEAD, strict counter",reject,PASS,failed authentication
+T3,Command from wrong-key device rejected,"C2. AEAD, 64-message window",reject,PASS,failed authentication
+T4,Replayed command rejected,A. No protection,reject,FAIL,ok
+T4,Replayed command rejected,B. MAVLink 2 signing,reject,PASS,replayed (old timestamp)
+T4,Replayed command rejected,"C1. AEAD, strict counter",reject,PASS,replayed (old counter)
+T4,Replayed command rejected,"C2. AEAD, 64-message window",reject,PASS,replayed (old counter)
+T5,Position unreadable on the link,A. No protection,hidden,FAIL,latitude readable in captured bytes
+T5,Position unreadable on the link,B. MAVLink 2 signing,hidden,FAIL,latitude readable in captured bytes
+T5,Position unreadable on the link,"C1. AEAD, strict counter",hidden,PASS,latitude not found in captured bytes
+T5,Position unreadable on the link,"C2. AEAD, 64-message window",hidden,PASS,latitude not found in captured bytes
+T6,Drone 1 rejects drone 2's command,A. No protection,reject,FAIL,drone 1 accepted and could read drone 2's message
+T6,Drone 1 rejects drone 2's command,B. MAVLink 2 signing,reject,FAIL,drone 1 accepted and could read drone 2's message
+T6,Drone 1 rejects drone 2's command,"C1. AEAD, strict counter",reject,PASS,failed authentication
+T6,Drone 1 rejects drone 2's command,"C2. AEAD, 64-message window",reject,PASS,failed authentication
+T7,No false rejections at 10% loss,A. No protection,0 rejected,PASS,0 of 897 delivered valid messages rejected (10% loss)
+T7,No false rejections at 10% loss,B. MAVLink 2 signing,0 rejected,PASS,0 of 897 delivered valid messages rejected (10% loss)
+T7,No false rejections at 10% loss,"C1. AEAD, strict counter",0 rejected,PASS,0 of 897 delivered valid messages rejected (10% loss)
+T7,No false rejections at 10% loss,"C2. AEAD, 64-message window",0 rejected,PASS,0 of 897 delivered valid messages rejected (10% loss)
+T8,No false rejections with late packets,A. No protection,0 rejected,PASS,0 of 1000 delivered valid messages rejected (5% arrive late)
+T8,No false rejections with late packets,B. MAVLink 2 signing,0 rejected,FAIL,47 of 1000 delivered valid messages rejected (5% arrive late)
+T8,No false rejections with late packets,"C1. AEAD, strict counter",0 rejected,FAIL,47 of 1000 delivered valid messages rejected (5% arrive late)
+T8,No false rejections with late packets,"C2. AEAD, 64-message window",0 rejected,PASS,0 of 1000 delivered valid messages rejected (5% arrive late)
+T9,Replay after drone restart rejected,"C2. AEAD, replay state kept in memory only",reject,FAIL,old command accepted after restart
+T9,Replay after drone restart rejected,"C2. AEAD, replay state saved",reject,PASS,replayed (old counter)
