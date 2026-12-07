@@ -8,7 +8,7 @@ This week I built the smallest working path: a Python and SQLite version of the 
 
 **Open question.** If a pending record is never finished by any retry, should it stay pending forever or be marked abandoned after a time limit?
 
-**Feedback**  Assignment 3 has not been graded yet, so there is no new instructor feedback this week. Responses to the Assignment 1 and 2 feedback are listed in Section 12, along with the items still unresolved.
+**Feedback**  Assignment 4 has not been graded yet, so there is no new instructor feedback this week. Responses to the Assignment 1 and 2 feedback are listed in Section 12, along with the items still unresolved.
 
 ## Contents
 
