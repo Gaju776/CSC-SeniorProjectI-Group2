@@ -1,0 +1,14 @@
+{
+  "latest_accepted": {
+    "seq": 1,
+    "budget_mw": 80.0,
+    "message_id": "M-1"
+  },
+  "status": "ok",
+  "exceedance_groundtruth_MWs": 0.0,
+  "exceedance_received_MWs": 0.0,
+  "queued_delay_s": 0.0,
+  "jobs": [],
+  "admissions": [],
+  "ignored_messages": []
+}

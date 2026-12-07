@@ -1,0 +1,91 @@
+{
+  "v_pcc_pre_V": 7659.79,
+  "v_pcc_post_V": 6616.07,
+  "peak_dev_vs_pre_V": 1061.12,
+  "settling_time_s": 0.0,
+  "v_dc_min_V": 802.34,
+  "zip_v_pcc_post_V": 6969.64,
+  "dynamic_vs_zip_delta_V": -353.57,
+  "e_in_J": 315783168.6,
+  "e_load_J": 577493750.0,
+  "e_batt_delivered_J": 270994123.7,
+  "e_loss_J": 9285359.6,
+  "e_expected_J": 315784985.9,
+  "energy_imbalance": 1e-05,
+  "scheduler": {
+    "latest_accepted": {
+      "seq": 2,
+      "budget_mw": 60.0,
+      "message_id": "M-2"
+    },
+    "status": "ok",
+    "exceedance_groundtruth_MWs": 0.0,
+    "exceedance_received_MWs": 0.0,
+    "queued_delay_s": 4.0,
+    "jobs": [
+      {
+        "job_id": "J1",
+        "arrival_time_s": 0.5,
+        "power_mw": 40.0,
+        "duration_s": 4.0,
+        "status": "done",
+        "admit_time_s": 0.5,
+        "done_time_s": 4.5
+      },
+      {
+        "job_id": "J2",
+        "arrival_time_s": 2.5,
+        "power_mw": 30.0,
+        "duration_s": 4.0,
+        "status": "done",
+        "admit_time_s": 4.5,
+        "done_time_s": 8.5
+      },
+      {
+        "job_id": "J3",
+        "arrival_time_s": 3.5,
+        "power_mw": 20.0,
+        "duration_s": 4.0,
+        "status": "done",
+        "admit_time_s": 3.5,
+        "done_time_s": 7.5
+      },
+      {
+        "job_id": "J4",
+        "arrival_time_s": 5.5,
+        "power_mw": 15.0,
+        "duration_s": 3.0,
+        "status": "admitted",
+        "admit_time_s": 7.5,
+        "done_time_s": null
+      }
+    ],
+    "admissions": [
+      {
+        "job_id": "J1",
+        "admit_time_s": 0.5,
+        "power_mw": 40.0
+      },
+      {
+        "job_id": "J3",
+        "admit_time_s": 3.5,
+        "power_mw": 20.0
+      },
+      {
+        "job_id": "J2",
+        "admit_time_s": 4.5,
+        "power_mw": 30.0
+      },
+      {
+        "job_id": "J4",
+        "admit_time_s": 7.5,
+        "power_mw": 15.0
+      }
+    ],
+    "ignored_messages": []
+  },
+  "nfev": 14441,
+  "wall_time_s": 0.97,
+  "energy_check": "passed",
+  "status": "ok"
+}

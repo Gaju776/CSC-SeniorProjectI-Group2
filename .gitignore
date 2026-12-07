@@ -1,0 +1,10 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# OS / OneDrive noise (you're on Windows + OneDrive)
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+*.tmp

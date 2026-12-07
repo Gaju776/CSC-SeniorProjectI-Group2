@@ -1,0 +1,34 @@
+{
+  "v_pcc_pre_V": 6927.13,
+  "v_pcc_post_V": 5990.71,
+  "peak_dev_vs_pre_V": 941.12,
+  "settling_time_s": 0.0,
+  "v_dc_min_V": 800.19,
+  "zip_v_pcc_post_V": 5960.87,
+  "dynamic_vs_zip_delta_V": 29.83,
+  "e_in_J": 541176584.8,
+  "e_load_J": 559995000.0,
+  "e_batt_delivered_J": 34780511.7,
+  "e_loss_J": 15966248.6,
+  "e_expected_J": 541180736.9,
+  "energy_imbalance": 1e-05,
+  "scheduler": {
+    "latest_accepted": {
+      "seq": 1,
+      "budget_mw": 80.0,
+      "message_id": "M-1"
+    },
+    "status": "ok",
+    "exceedance_groundtruth_MWs": 0.0,
+    "exceedance_received_MWs": 0.0,
+    "queued_delay_s": 0.0,
+    "jobs": [],
+    "admissions": [],
+    "ignored_messages": []
+  },
+  "nfev": 14635,
+  "wall_time_s": 0.946,
+  "energy_check": "not_evaluated",
+  "status": "UNSTABLE/NONPHYSICAL",
+  "status_detail": "v_dc range [-151993.2,157068.2]V outside bounds"
+}

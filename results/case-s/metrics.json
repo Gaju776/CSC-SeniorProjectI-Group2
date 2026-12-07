@@ -1,0 +1,33 @@
+{
+  "v_pcc_pre_V": 6927.13,
+  "v_pcc_post_V": 6400.67,
+  "peak_dev_vs_pre_V": 548.45,
+  "settling_time_s": 0.0,
+  "v_dc_min_V": 801.05,
+  "zip_v_pcc_post_V": 5960.87,
+  "dynamic_vs_zip_delta_V": 439.8,
+  "e_in_J": 433002424.0,
+  "e_load_J": 559995000.0,
+  "e_batt_delivered_J": 139760605.4,
+  "e_loss_J": 12768814.2,
+  "e_expected_J": 433003208.8,
+  "energy_imbalance": 0.0,
+  "scheduler": {
+    "latest_accepted": {
+      "seq": 1,
+      "budget_mw": 80.0,
+      "message_id": "M-1"
+    },
+    "status": "ok",
+    "exceedance_groundtruth_MWs": 0.0,
+    "exceedance_received_MWs": 0.0,
+    "queued_delay_s": 0.0,
+    "jobs": [],
+    "admissions": [],
+    "ignored_messages": []
+  },
+  "nfev": 13726,
+  "wall_time_s": 1.057,
+  "energy_check": "passed",
+  "status": "ok"
+}

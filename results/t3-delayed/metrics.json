@@ -1,0 +1,92 @@
+{
+  "v_pcc_pre_V": 7659.79,
+  "v_pcc_post_V": 6600.38,
+  "peak_dev_vs_pre_V": 1086.84,
+  "settling_time_s": 0.0,
+  "v_dc_min_V": 799.88,
+  "zip_v_pcc_post_V": 7202.86,
+  "dynamic_vs_zip_delta_V": -602.49,
+  "e_in_J": 348308288.2,
+  "e_load_J": 584997500.0,
+  "e_batt_delivered_J": 246949767.5,
+  "e_loss_J": 10267993.5,
+  "e_expected_J": 348315726.0,
+  "energy_imbalance": 2e-05,
+  "scheduler": {
+    "latest_accepted": {
+      "seq": 2,
+      "budget_mw": 60.0,
+      "message_id": "M-2"
+    },
+    "status": "ok",
+    "exceedance_groundtruth_MWs": 40.0,
+    "exceedance_received_MWs": 0.0,
+    "queued_delay_s": 1.0,
+    "jobs": [
+      {
+        "job_id": "J1",
+        "arrival_time_s": 0.5,
+        "power_mw": 40.0,
+        "duration_s": 4.0,
+        "status": "done",
+        "admit_time_s": 0.5,
+        "done_time_s": 4.5
+      },
+      {
+        "job_id": "J2",
+        "arrival_time_s": 2.5,
+        "power_mw": 30.0,
+        "duration_s": 4.0,
+        "status": "done",
+        "admit_time_s": 2.5,
+        "done_time_s": 6.5
+      },
+      {
+        "job_id": "J3",
+        "arrival_time_s": 3.5,
+        "power_mw": 20.0,
+        "duration_s": 4.0,
+        "status": "done",
+        "admit_time_s": 3.5,
+        "done_time_s": 7.5
+      },
+      {
+        "job_id": "J4",
+        "arrival_time_s": 5.5,
+        "power_mw": 15.0,
+        "duration_s": 3.0,
+        "status": "done",
+        "admit_time_s": 6.5,
+        "done_time_s": 9.5
+      }
+    ],
+    "admissions": [
+      {
+        "job_id": "J1",
+        "admit_time_s": 0.5,
+        "power_mw": 40.0
+      },
+      {
+        "job_id": "J2",
+        "admit_time_s": 2.5,
+        "power_mw": 30.0
+      },
+      {
+        "job_id": "J3",
+        "admit_time_s": 3.5,
+        "power_mw": 20.0
+      },
+      {
+        "job_id": "J4",
+        "admit_time_s": 6.5,
+        "power_mw": 15.0
+      }
+    ],
+    "ignored_messages": []
+  },
+  "nfev": 14843,
+  "wall_time_s": 1.155,
+  "energy_check": "not_evaluated",
+  "status": "UNSTABLE/NONPHYSICAL",
+  "status_detail": "v_dc range [-4743.7,894.5]V outside bounds"
+}

@@ -1,0 +1,82 @@
+{
+  "run_id": "t3-lost",
+  "baseline_mw": 10,
+  "step_mw": 10,
+  "step_time_s": 2.0,
+  "duration_s": 10.0,
+  "grid": {
+    "e_g_v": 7974.0,
+    "r_g_ohm": 0.2,
+    "l_g_h": 0.01
+  },
+  "converter": {
+    "c_in_f": 0.02,
+    "c_dc_f": 1.0,
+    "tau_c_s": 0.05,
+    "eta": 0.97,
+    "v_dc_ref_v": 800.0,
+    "k_p": 500000.0,
+    "k_i": 1000000.0
+  },
+  "battery": {
+    "p_batt_max_w": 80000000.0,
+    "e_cap_j": 600000000.0,
+    "e_batt0_j": 600000000.0
+  },
+  "channel": {
+    "delay_s": 0.0,
+    "loss_probability": 0.0
+  },
+  "rng_seed": 7,
+  "jobs": [
+    {
+      "job_id": "J1",
+      "arrival_time_s": 0.5,
+      "power_mw": 40.0,
+      "duration_s": 4.0
+    },
+    {
+      "job_id": "J2",
+      "arrival_time_s": 2.5,
+      "power_mw": 30.0,
+      "duration_s": 4.0
+    },
+    {
+      "job_id": "J3",
+      "arrival_time_s": 3.5,
+      "power_mw": 20.0,
+      "duration_s": 4.0
+    },
+    {
+      "job_id": "J4",
+      "arrival_time_s": 5.5,
+      "power_mw": 15.0,
+      "duration_s": 3.0
+    }
+  ],
+  "messages": [
+    {
+      "message_id": "M-1",
+      "budget_mw": 100.0,
+      "sequence_number": 1,
+      "timestamp": 0.0
+    },
+    {
+      "message_id": "M-2",
+      "budget_mw": 60.0,
+      "sequence_number": 2,
+      "timestamp": 2.0,
+      "force_drop": true
+    }
+  ],
+  "ground_truth": [
+    {
+      "time_s": 0.0,
+      "budget_mw": 100.0
+    },
+    {
+      "time_s": 2.0,
+      "budget_mw": 60.0
+    }
+  ]
+}

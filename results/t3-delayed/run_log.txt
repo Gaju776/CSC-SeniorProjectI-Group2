@@ -1,0 +1,4 @@
+t=0.000 issued M-1 budget=100.0MW seq=1 deliver_at=0.000
+t=2.000 issued M-2 budget=60.0MW seq=2 deliver_at=5.000
+t=0.000 accepted M-1 budget=100.0MW seq=1
+t=5.000 accepted M-2 budget=60.0MW seq=2
