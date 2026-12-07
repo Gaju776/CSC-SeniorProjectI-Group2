@@ -46,6 +46,8 @@ Two terms come up often below. Provenance means the recorded history of where da
 
 The searcher and the staff member come from the Problem A09 description; the specific kinds of searcher (a researcher, an analyst, a student) are my assumption. The operator is my addition, since whoever reruns a failed step decides whether the history survives. In the prototype, the operator is me. The websites that publish the documents are outside the system: the pipeline has no say over when they change something.
 
+A concrete staff task, assumed rather than confirmed with a real staff member: a reviewer checking a report written last month finds a result that gives a regulation's effective date. Before the report goes out, they need to see the exact text the pipeline read. Today they would reopen the page and compare by eye. If the page has changed since, they cannot tell whether the result was ever right, so the citation either stays unverified or costs them time digging through the page's history by hand.
+
 ### 1.3 How the work happens today
 
 The pipeline runs in six steps. It collects documents from each source, cleans them and converts them to plain text, runs an AI extraction step that pulls structured fields out of each document, adds the text and fields to a search index, answers user queries from that index, and, when someone questions a result, a staff member traces it back to the source.
@@ -98,6 +100,8 @@ The handbook asks for each piece of evidence to be labeled by type. Nothing here
 | Staff need the exact document version, not only the web address | Assumed from the Problem A09 description | — |
 
 The research call shows a related need exists, and section 1.8 in particular describes the same goal as this project: point-in-time answers with no duplicates and accurate sourcing. This project works with public documents and is not being built for that agency.
+
+The prototype can show that the failure happens in a controlled setup. It cannot show how often real users run into it; that would need an operator's account or a real pipeline example, which I do not have. Results from the fixture will be reported as synthetic, not as evidence of how common the problem is.
 
 ### 1.7 Approaches that exist today
 
