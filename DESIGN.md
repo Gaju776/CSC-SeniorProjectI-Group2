@@ -828,16 +828,18 @@ T1, T2, and T3 have now been run on the working path, with expected results writ
 | 11/22/2026 | Completed Section 3 with a selection and two decision records; wrote Sections 4 and 5; began Section 9 with the smallest path and a feasibility experiment; added Figure 2 | Assignment 3 |
 | 11/30/2026 | Resolved the four open interface details in Section 5.5: the pending record is written before the model call, at most 3 attempts, all outputs kept, and text-only results when the newest version has no AI output | These details had to be settled before the data and algorithm could be written |
 | 11/30/2026 | Wrote Section 6 (records, relationships, ownership, rules), Section 7 (pseudocode and sequences), Section 8 (failures and misuse), and Section 10 (test plan and baseline); refined Section 9 with dependencies; drafted Section 11; added Figures 3 to 5 | Assignment 4 |
+| 12/07/2026 | Built the smallest working path (`src/`, `tests/`), README, and CI workflow; ran T1, T2, T3, and the 9.2 feasibility check (all passed) and the Q1 benchmark (target not met); filled in Sections 9.2, 9.3, 10, 11.3, and 11.4 | Assignment 5 |
+| 12/07/2026 | Added the identity definition to Section 2, the staff task to 1.2, and the synthetic-results note to 1.6; removed a duplicate 1.8 heading | Consistency with the Section 12 feedback table |
 
 ### Response to feedback
 
-Assignment 3 has not been graded yet, so there is no new instructor feedback this week. The table below shows the responses to Assignment 1 and 2 feedback.
+Assignments 3 and 4 have not been graded yet, so there is no new instructor feedback this week. The table below shows the responses to Assignment 1 and 2 feedback.
 
 | Feedback | What changed | Where | Status |
 |---|---|---|---|
 | C1 conflicted with keeping outputs from several models for one document version (Assignment 2) | Defined an output identity; C1 now counts identities; added Decision 2 | 2.1, 3.6, 6.5 | Done |
-| Add a mixed-version retry example (Assignment 2) | Added D7 version 2 with M1, then M2 with a timeout and retry; now traced in a sequence diagram and test T3 | 2.3, 5.4, 7.3, 10.1 | Done |
-| Q1 needed a pass rule for its three runs (Assignment 2) | The median overhead must be at most 25%, and no run may fail; measurement method defined | 2.1, 10.2 | Done |
+| Add a mixed-version retry example (Assignment 2) | Added D7 version 2 with M1, then M2 with a timeout and retry; traced in a sequence diagram and run as test T3 | 2.3, 5.4, 7.3, 10.1 | Done; T3 passed |
+| Q1 needed a pass rule for its three runs (Assignment 2) | The median overhead must be at most 25%, and no run may fail; measurement method defined and benchmark run | 2.1, 10.2, 10.3 | Done; the first benchmark did not meet the target (Section 10.3) |
 | The comparison mixed scheduling with record granularity (Assignment 2) | Reframed around granularity and limited the conclusions to the two configurations | 3.1, 3.4 | Done |
 | Name the two sources (Assignments 1 and 2) | Wikipedia revisions and eCFR versions, saved as a fixture | 1.8, 2.4 | Done |
 | Define the minimum provenance fields (Assignment 1) | Added the field list, now expanded into full records | 5.3, 6.1 | Done |
@@ -853,7 +855,7 @@ Assignment 3 has not been graded yet, so there is no new instructor feedback thi
 - When one document version has AI outputs from several models or prompts, should search show only the active one, or let staff ask for a specific one?
 - *Resolved:* what search shows when the newest document version has no complete AI output. It shows the newest text with no AI fields (Section 5.5).
 - *Resolved:* what counts as a new document version. It is the source's own version identifier, with a content hash to catch unchanged text (Section 2 and F1).
-- *Resolved:* what must be saved so a retry neither repeats nor drops a document. This is correctness rule C1, now based on output identity.
+- *Resolved:* what must be saved so a retry neither repeats nor drops a document. This is correctness rule C1, now based on output identity, and confirmed by T2 and the 9.2 check.
 
 ### Sources
 
