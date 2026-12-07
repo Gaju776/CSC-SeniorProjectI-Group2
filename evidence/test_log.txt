@@ -1,0 +1,63 @@
+== T1 normal run: one document, all four steps, then search ==
+search result: [
+  {
+    "document_id": "D1",
+    "source": "wikipedia",
+    "source_url": "https://example.org/wikipedia/page-1",
+    "document_version": "rev-1001",
+    "content_hash": "465e60af368b",
+    "collected_at": "2026-12-07T22:27:44+00:00",
+    "text_identity": "D1/rev-1001/clean-0.3",
+    "fields_identity": "D1/rev-1001/clean-0.3/model-a/extract-v1",
+    "fields": {
+      "topic": "Reporting requirements for program 1",
+      "effective_dates": [
+        "2025-07-01"
+      ],
+      "organizations": [
+        "Agency B"
+      ]
+    }
+  }
+]
+PASS  T1: record counts {'document_version': 1, 'cleaned_text': 1, 'ai_output': 1, 'index_entry': 1}; one search hit naming rev-1001 and its model/prompt
+
+== T2 crash and retry (C1): clean step stops after item 50, then is retried ==
+clean attempt 1 failed as injected: injected crash after saving 50 items
+before retry: {'complete': 50}
+after retry: {'complete': 100}; duplicate identities: 0; missing identities: 0
+PASS  T2: before {'complete': 50}, after {'complete': 100}, duplicates 0, missing 0
+
+== T3 model timeout and mixed-version retry (C1, C2, F5) ==
+M1 outcome COMPLETE; M2 outcome COMPLETE with status/attempts ('complete', 2); repeat call ALREADY_COMPLETE; rows 2; index -> D7/rev-1001/clean-0.3/M2/extract-v1
+PASS  T3: timeout then success on attempt 2; one M1 and one M2 row; M1 unchanged; search uses M2
+
+== Section 9.2 feasibility: uniqueness rule with ignore-on-conflict ==
+after step 4: 100 rows, max copies of one identity 1; after step 6: 101 rows; D7 rows ['D7/M1', 'D7/M2']
+PASS  FEAS-9.2: step 4 = 100 rows, step 6 = 101 rows, D7 = ['D7/M1', 'D7/M2']
+
+== Q1 benchmark: per-output records (B) vs one record per run (A), 100 documents, 3 runs each ==
+{
+  "A_baseline_s": [
+    0.3866,
+    0.3864,
+    0.3949
+  ],
+  "B_per_output_s": [
+    1.4763,
+    1.4456,
+    1.4603
+  ],
+  "median_A_s": 0.3866,
+  "median_B_s": 1.4603,
+  "median_overhead_percent": 277.7,
+  "failed_runs": 0,
+  "workload": "100 synthetic documents, stub model, empty store each run",
+  "environment": {
+    "python": "3.13.18",
+    "sqlite": "3.53.1",
+    "os": "Linux-6.18.44-fc-v1362-x86_64-with-glibc2.39",
+    "machine": "x86_64"
+  }
+}
+Q1 target (at most 25% median overhead): NOT met in this setup

@@ -1,0 +1,23 @@
+{
+  "A_baseline_s": [
+    0.3866,
+    0.3864,
+    0.3949
+  ],
+  "B_per_output_s": [
+    1.4763,
+    1.4456,
+    1.4603
+  ],
+  "median_A_s": 0.3866,
+  "median_B_s": 1.4603,
+  "median_overhead_percent": 277.7,
+  "failed_runs": 0,
+  "workload": "100 synthetic documents, stub model, empty store each run",
+  "environment": {
+    "python": "3.13.18",
+    "sqlite": "3.53.1",
+    "os": "Linux-6.18.44-fc-v1362-x86_64-with-glibc2.39",
+    "machine": "x86_64"
+  }
+}
