@@ -3,16 +3,16 @@
 **Author:** Patience Divine Aimee IZERE  
 **Course:** CSC 59866  
 **Selected project and option:** Modeling, Analysis, and Control of Data Center Power Electronics Under AI Workload Dynamics  
-**Current assignment:** 5  
-**Monday commit deadline:** December 7, 2026, by 6:30 p.m. New York time  
-**Monday presentation:** December 7, 2026, at 6:30 p.m. New York time  
-**Last updated:** December 06, 2026  
+**Current assignment:** 6  
+**Monday commit deadline:** December 14, 2026, by 6:30 p.m. New York time  
+**Monday presentation:** December 14, 2026, at 6:30 p.m. New York time  
+**Last updated:** December 11, 2026  
 **Document status:** Revised and Ready for Review  
 
 ---
 
 #### Progress note
-For Deliverable 5 I built the working path: `simulator/` implements the Section 6 records, the Section 7 `deliver_budget_and_admit` contract, the averaged electrical model with battery SOC and a DC-bus voltage trim, the ZIP baseline, metrics, and `results/<run_id>/` artifacts, driven by `python -m simulator run <config>`. All five pre-registered tests ran: T1 `ok`, T2 energy imbalance ≈ 0.00002 (passed — root cause turned out to be double-counted line loss plus missing DC-bus regulation, not SOC alone), T3 ordering met exactly as pre-registered (exceedance 0 < 40 < 45 MW·s; queue delay 4.0 > 1.0 > 0 job·s; fresh run stable, delayed/lost flagged `UNSTABLE`), T4 `UNSTABLE/NONPHYSICAL`, T5 three rejections with zero artifacts. Benchmark: ~1.1–2.3 s wall per 10 s run (~13.7k solver evaluations), inside the proposed 5 s target; CI workflow added. Honest caveats recorded in Sections 9–11: the battery is sized per scenario (depletion collapses the DC bus — Semester II recharge work), all electrical parameters remain assumed placeholders, and the trim gains are untuned placeholders. Next step: Deliverable 6 reconciliation, revision history, and continuation plan.
+For Deliverable 6 this document is finalized: all twelve sections reconciled with the implemented `simulator/` package, Section 11 completed with startup/diagnosis/recovery, a concrete future-change analysis (battery recharge), Semester II milestones with dependencies and completion criteria, and responsible-design notes. Evidence status is unchanged from Deliverable 5 — T1–T5 all observed, hosted CI green (GitHub Actions run #1, 2026-12-06), benchmark ~1.1–2.3 s wall per 10 s run. Carried-forward limitations, now explicitly deferred rather than open: battery recharge (Semester II milestone 1), parameter sourcing/sensitivity (milestone supporting all electrical claims), untuned trim gains, and the steady-state-only form of the F3 comparison. The design is ready to guide further implementation; the continuation plan is in Section 11.
 
 **Open question (answered in Deliverable 5):** Does a delayed or lost power-budget message measurably increase budget exceedance and queued work compared with a fresh message? **Yes** — see Section 12 open-questions table and `results/t3-*`.
 
@@ -132,7 +132,7 @@ The system specification defines observable behavior for the narrowed prototype:
 
 Because F2 asks whether a response settles, the tests need reference cases whose expected behavior is established *before* running — otherwise an unstable result could be physically meaningful rather than a software failure:
 
-* **Case S (expected stable):** the nominal parameter set — documented converter parameters from published sources [1][6], the 20 MW step, and grid impedance 10 mH / 0.2 ohm. Expected behavior (stable settling) will be confirmed by an independent check first — the Middlebrook impedance-ratio criterion [1] and a hand-derived or eigenvalue check of the linearized model — and the acceptable settling band and tolerance will be stated before testing. Any numeric voltage or settling values quoted in this document are **illustrative placeholders until produced by a recorded run**.
+* **Case S (expected stable):** the nominal parameter set — documented converter parameters from published sources [1][6], the 20 MW step, and grid impedance 10 mH / 0.2 ohm. Expected behavior (stable settling) will be confirmed by an independent check first — the Middlebrook impedance-ratio criterion [1] and a hand-derived or eigenvalue check of the linearized model — and the acceptable settling band and tolerance will be stated before testing. Numeric voltage or settling values quoted in this document are now recorded measurements (`results/case-s`), not placeholders.
 * **Case U (expected unstable):** an aggressive parameter variant — implemented as a battery power rating (15 MW) below the 20 MW step size, so the DC bus must collapse; the same mechanism the spike demonstrated (`v_dc → −607 kV`). The program must *report* the instability (growing oscillation, non-convergence, or violation of the C1 energy bound) rather than returning a forced settled trajectory. This verifies the tool does not mask physically meaningful instability.
 
 **Energy check (C1) with explicit signed terms.** Over one run, define:
@@ -162,12 +162,12 @@ To meet Section 2 under the same requirements, three approaches were compared. T
 
 | Approach and Source | Useful Behavior | Limitation | Evidence or Assumption | Comparison Against Requirements |
 | ------ | ------ | ------ | ------ | ------ |
-| **Approach 1: Static ZIP baseline, scheduler ignores operator messages** (current practice; Pratt et al. [2], NERC large-load concerns [7]) | Simple, fast, and exactly what grid studies assume; scheduler needs no message handling | Cannot represent converter dynamics or the effect of a delayed/lost budget; it is the reference the dynamic model is measured against | Documented incumbent practice [2][7] | Hypothesis (unmeasured): satisfies F1 (baseline side) and C1 trivially, is **expected to fail F2, F3, and the F4 coordination behavior** by construction, and is expected to satisfy Q1 — all to be confirmed by the common benchmark |
-| **Approach 2: One reduced converter-plus-storage model + SMIB grid + budget-aware scheduler** (candidate; Middlebrook [1], Åström & Murray [6]) | Captures the dominant low-frequency converter/storage dynamics for one step, produces $V_{\text{PCC}}(t)$ and metrics, and adds exactly one message channel with delay/loss that the scheduler must handle | Averaged model cannot show switching harmonics; single step and single message type limit generality | Assumption: literature parameters representative; feasibility to be tested | Hypothesis (unmeasured): expected to satisfy F1–F4, C1, and Q1 if the reduced model stays numerically stable — none of these verdicts are measurements yet |
-| **Approach 3: Full switching-level EMT simulation with detailed facility scheduling** (deferred reference; ESIG EMT testing context [8]) | Highest fidelity including switching transients and detailed plant controls | Requires specialized tools and runtimes far beyond a one-student semester; unnecessary for the grid-stability frequency range of the prototype | Documented as the high-fidelity end of practice [8]; not evaluated further | Would be expected to satisfy all requirements but is judged to **fail the semester constraint** on effort, not on a measured runtime; retained as a Semester II validation reference |
+| **Approach 1: Static ZIP baseline, scheduler ignores operator messages** (current practice; Pratt et al. [2], NERC large-load concerns [7]) | Simple, fast, and exactly what grid studies assume; scheduler needs no message handling | Cannot represent converter dynamics or the effect of a delayed/lost budget; it is the reference the dynamic model is measured against | Documented incumbent practice [2][7] | **Observed (Deliverable 5):** the ZIP baseline satisfies F1's baseline side and C1 trivially and is the reference F3 measures against; it has no transient response by construction, so F2/F3's dynamic claims and all of F4 are outside its scope — the dynamic-vs-ZIP delta of +439.8 V (`results/case-s`) is the measured cost of the static approximation |
+| **Approach 2: One reduced converter-plus-storage model + SMIB grid + budget-aware scheduler** (candidate; Middlebrook [1], Åström & Murray [6]) | Captures the dominant low-frequency converter/storage dynamics for one step, produces $V_{\text{PCC}}(t)$ and metrics, and adds exactly one message channel with delay/loss that the scheduler must handle | Averaged model cannot show switching harmonics; single step and single message type limit generality | Assumption: literature parameters representative; feasibility tested in the Section 9 spike and Deliverable 5 runs | **Observed (Deliverable 5):** F1–F4, C1, and Q1 all met on the recorded runs — T1–T5 in Section 10; caveats (per-scenario battery sizing, assumed parameters, steady-state-only F3) are documented limitations, not failures |
+| **Approach 3: Full switching-level EMT simulation with detailed facility scheduling** (deferred reference; ESIG EMT testing context [8]) | Highest fidelity including switching transients and detailed plant controls | Requires specialized tools and runtimes far beyond a one-student semester; unnecessary for the grid-stability frequency range of the prototype | Documented as the high-fidelity end of practice [8]; not evaluated further | Would be expected to satisfy all requirements but is judged to **fail the semester constraint** on effort, not on a measured runtime; retained as a Semester II validation reference. This remains a judgment call, not a measurement — no EMT run was performed |
 
 ##### Analytical justification
-Every verdict in the comparison table is a hypothesis, not a measurement. All three approaches will be judged by one common planned test — the same 10-second scenario (case S parameters) run end-to-end with recorded wall-clock time, peak voltage deviation, settling time, energy imbalance, and scheduler exceedance — defined in Section 10. No runtime or fidelity claim above should be read as a result until that benchmark produces recorded output. Approach 1 is kept as the built-in baseline because the project's core question is "how wrong is the static model?" — F3 requires the same step through both. Approach 2 is the simplest design that can answer both halves of the narrowed question: the electrical half (does the converter reshape the step enough to change $V_{\text{PCC}}$ versus ZIP?) and the distributed half (does a delayed/lost budget message change scheduler behavior?). Approach 3 is documented only to show the fidelity ceiling we are deliberately not paying for this semester.
+The comparison verdicts were hypotheses until the Deliverable 5 benchmark ran; they are now observations recorded in Section 10. All three approaches were judged by one common test — the same 10-second scenario run end-to-end with recorded wall-clock time, peak voltage deviation, settling time, energy imbalance, and scheduler exceedance. Approach 2 met F1–F4, C1, and Q1 on that evidence (with documented limitations). Approach 1 remains the built-in baseline because the project's core question is "how wrong is the static model?" — the measured +439.8 V steady-state delta (`results/case-s`) is the quantified answer for this step. Approach 3 is documented only to show the fidelity ceiling we are deliberately not paying for this semester.
 
 ##### Decision 1
 **Context and requirement:** How much converter detail does the prototype need to produce a trustworthy $V_{\text{PCC}}(t)$ for one step?  
@@ -191,7 +191,7 @@ The architecture has two clearly separated parts (Figure 2): a **distributed par
 
 ![Architecture overview: operator service, budget message channel, workload scheduler on top; scenario runner coordinating load-step generator, reduced converter-plus-storage model, SMIB grid model, ZIP baseline, metrics and output artifacts below](images/architecture_overview.svg)
 
-*Figure 2. Architecture overview (rendered from the editable Mermaid source `evidence/architecture_overview.mmd`). Top: the distributed interaction — the grid operator service issues power-budget messages on a configured schedule; the channel can delay or drop them; the workload scheduler independently decides which queued jobs to admit under the latest received budget, producing `P_admitted(t)`. Bottom: the electrical simulation — `P_admitted(t)` (the admitted-power trace, i.e., `P_load` capped by the budget) flows through the reduced converter-plus-storage model into the SMIB grid model, and the *same* `P_admitted(t)` feeds the static ZIP baseline so the comparison isolates model difference, not input difference; metrics and saved artifacts are written by the scenario runner. All parts run in one Python process on one laptop; NumPy/SciPy are reused for the ODE solve and the scheduler/message timing uses a simple event loop (SimPy optional). Parts marked SIMULATED stand in for real utilities, facilities, grid, and converters; the code, solver, and files are real.*
+*Figure 2. Architecture overview (rendered from the editable Mermaid source `evidence/architecture_overview.mmd`). Top: the distributed interaction — the grid operator service issues power-budget messages on a configured schedule; the channel can delay or drop them; the workload scheduler independently decides which queued jobs to admit under the latest received budget, producing `P_admitted(t)`. Bottom: the electrical simulation — `P_admitted(t)` (the admitted job-power trace that joins the facility profile in `P_load`) flows through the reduced converter-plus-storage model into the SMIB grid model, and the *same* `P_admitted(t)` feeds the static ZIP baseline so the comparison isolates model difference, not input difference; metrics and saved artifacts are written by the scenario runner. All parts run in one Python process on one laptop; NumPy/SciPy are reused for the ODE solve and the scheduler/message timing uses a simple event loop (SimPy optional). Parts marked SIMULATED stand in for real utilities, facilities, grid, and converters; the code, solver, and files are real.*
 
 ##### Context view (external actors)
 
@@ -383,7 +383,7 @@ ADMIT_QUEUED_JOBS(scheduler, now)
 2. At `t = 0` the operator issues `M-1 {budget 80 MW, seq 1}`; the channel delivers it immediately.
 3. `DELIVER_DUE_MESSAGES` accepts it: `latest_accepted = {seq 1, 80 MW}`.
 4. Jobs `J01` (30 MW) and `J03` (15 MW) arrive; cumulative 45 MW ≤ 80 MW → both admitted; `P_admitted(t)` steps up. *(Illustrative job set — `case_s` runs with an empty job queue; the T3 workload in Section 10 is what exercises admission.)*
-5. The ODE integrates `P_load(t)` capped by admitted power; traces saved.
+5. The ODE integrates `P_load(t)` = facility profile + admitted job power; traces saved.
 6. Metrics computed; artifacts written; status `ok`.
 
 ##### Operation flow — `deliver_budget_and_admit` (linked to F4)
@@ -416,9 +416,9 @@ The spike needed ~13k solver evaluations for a 10 s run (≈1–2 s wall clock o
 
 #### 8 Failures and security
 
-##### Adverse scenarios (what may already have happened → intended behavior → planned check)
+##### Adverse scenarios (what may already have happened → intended behavior → check and observed result)
 
-| # | Scenario | State that may survive | Expected behavior | Planned check |
+| # | Scenario | State that may survive | Expected behavior | Check and observed result |
 | ------ | ------ | ------ | ------ | ------ |
 | A1 | Budget message delayed or dropped mid-run | Previously admitted jobs; scheduler's stale `latest_accepted`; channel's pending queue | Scheduler keeps operating under the last accepted budget, never guesses; exceedance vs. ground truth and queue delay accumulate and are reported in `scheduler_report.json`; next newer `seq` restores correct behavior | Test T3: run identical workload with fresh vs. delayed vs. dropped message; verify exceedance/delay ordering appears in the report — **observed**: 0 < 40 < 45 MW·s exceedance, 4.0 > 1.0 > 0 job·s delay |
 | A2 | ODE produces nonphysical states (case U demonstrated: `v_dc → −607 kV` in the spike; `v_dc → −152 kV…+157 kV` in the full pipeline) | Partial time series up to the failure point | Plausibility check marks run `UNSTABLE/NONPHYSICAL`; no settled result is reported; artifacts still saved for diagnosis | Test T4: run case U parameters; assert status is `UNSTABLE`, not `ok` — **observed** |
@@ -462,7 +462,7 @@ All five steps below are now implemented (Deliverable 5) — see "Working path" 
 4. **Budget channel + scheduler:** implement `deliver_budget_and_admit` (Section 5) with fresh/delayed/lost conditions → F4.
 5. **Benchmark + packaging:** time the full 10 s scenario against Q1's proposed 5 s target; write run instructions → Q1.
 
-**Refined after the spike (Deliverable 4):** step 3 now has concrete subtasks — add the `e_batt` SOC state with `[0, e_cap]` gating and a recharge path, complete the C1 loss terms (the spike's 14.9% imbalance must fall below 1%), and port the plausibility-bounds status check into the main runner. Step 4 uses the Section 6 records and Section 7 pseudocode verbatim. The spike script (`evidence/feasibility_step.py`) remains the reference implementation for the electrical half.
+**Refined after the spike (Deliverable 4):** step 3 now has concrete subtasks — add the `e_batt` SOC state with `[0, e_cap]` gating (done; the recharge path was deferred to Semester II milestone 1 — see Section 11), complete the C1 loss terms (done — imbalance ≈0.00002), and port the plausibility-bounds status check into the main runner (done). Step 4 uses the Section 6 records and Section 7 pseudocode verbatim. The spike script (`evidence/feasibility_step.py`) remains the reference implementation for the electrical half.
 
 ##### Feasibility experiment — question, procedure, evidence, finding, decision
 
@@ -548,7 +548,7 @@ Diagnosis: `run_log.txt` lists issued/dropped/accepted/ignored messages; `metric
 
 All tests link requirement IDs to expected results written **before** running. Status words follow the guide: planned / implemented / observed / blocked / deferred. Tests run against `evidence/` scripts; results land in `results/<run_id>/`.
 
-##### Test specifications (draft — expected results stated in advance)
+##### Test specifications (expected results pre-registered before running; statuses observed in Deliverable 5)
 
 | Test | Requirement | Setup | Procedure | Expected result (pre-registered) | Status |
 | ------ | ------ | ------ | ------ | ------ | ------ |
@@ -575,7 +575,7 @@ The selected adverse demonstration (T3) is summarized below; left panel shows `v
 
 #### 11 Operation maintenance and future work
 
-##### Main risks and maintenance considerations (draft)
+##### Main risks and maintenance considerations
 
 | Risk / maintenance item | Why it matters | Mitigation / plan |
 | ------ | ------ | ------ |
@@ -594,22 +594,30 @@ Diagnosis: `run_log.txt` lists issued/dropped/accepted/ignored budget messages; 
 
 Recovery: no persistent state — re-run from `config.json` + `rng_seed` reproduces a run exactly. `UNSTABLE` runs are diagnosed by inspecting parameters (over-admission, undersized battery, or depletion), not retried blindly. Artifacts are only written after metrics succeed; a `validation_error` writes nothing. A future change lands as a new `run_id` directory — old evidence is never overwritten, giving rollback by pointing tests at a prior `run_id`.
 
-Future change (example for Semester II): add battery recharge by replacing the fixed `e_batt0_j` with a periodic recharge schedule or a grid-tied charging mode. Affected parts: `ScenarioConfig` (new recharge fields), `electrical.py` (charge path already exists via negative `p_batt` — only the schedule is new), `scheduler.py`/`metrics.json` (report net energy throughput), and tests (new T-case: run long enough to observe recharge).
+##### Likely future change: battery recharge / energy management
 
-##### Recovery procedures (draft)
+The most probable next change is adding a recharge path so the battery is not sized per scenario. Today `e_batt` only discharges; a long run or larger step depletes it and the DC bus collapses (observed signature: `v_dc` → large negative, status `UNSTABLE/NONPHYSICAL`). The charge path already exists physically — `p_batt < 0` charges — so the change is a *schedule/policy*, not new physics. Rollback is a config flag: `recharge_enabled: false` reproduces today's behavior exactly, and old `results/` directories remain valid evidence.
 
-No persistent service state exists — "recovery" is re-running from `config.json` + `rng_seed`, which reproduces the run exactly. If a run reports `UNSTABLE`, the recovery is to inspect parameters (likely case-U-like), not to retry blindly. Artifacts are never partially written: files are written only after metrics succeed.
+| Element | Current state | After recharge change |
+| ------ | ------ | ------ |
+| **Components** | `electrical.py` battery controller (droop + `x_v` trim); scheduler unaffected | `electrical.py` gains a recharge mode (e.g., recharge when `e_batt < e_low` and grid headroom exists); `metrics.py` reports net energy throughput |
+| **Interfaces** | `ScenarioConfig` has `e_batt0_j`, `e_cap_j`, `e_taper_j`, power ratings; no recharge fields | `ScenarioConfig` adds `recharge_enabled`, `e_low_j`, `recharge_power_w`; `metrics.json` adds `e_batt_net_J`; `scheduler_report.json` unchanged |
+| **Data** | `e_batt(t)` already recorded in `timeseries.csv`; SOC bounds `[0, e_cap]` enforced | Same columns; `e_batt` now cycles instead of monotone-depleting; C1 formula unchanged (signed `P_batt` integral already handles charge) |
+| **Tests** | T1–T5 pass on 10 s runs where depletion never binds | New T6: extended-duration run (e.g., 60 s) asserting `e_batt` stays in bounds and `v_dc > 0` throughout; T2 energy check must still pass — recharge energy appears in `E_in`, which the PCC boundary already accounts for |
 
-##### Future change and rollback plan (draft)
+##### Semester II milestones
 
-Changes land as new `run_id` directories — old evidence is never overwritten, giving free rollback by pointing tests at a prior `run_id`. Git history on `DESIGN.md` + `evidence/` scripts is the design-level rollback.
+| # | Milestone | Depends on | Completion criteria |
+| --- | ------ | ------ | ------ |
+| 1 | Battery recharge + energy management | Working path (done); `e_batt`/`x_v` states (done) | T6 passes: `e_batt` bounded over ≥60 s runs, `v_dc > 0` throughout, C1 imbalance < 0.01 with recharge active; dynamic-vs-ZIP gap re-measured at longer horizons |
+| 2 | Parameter sourcing + sensitivity sweep | Milestone 1 (runs must be physically sustainable first) | Each electrical parameter traced to a citation or explicitly labeled assumed; sweep of ≥3 values for step size, grid impedance, battery rating; results report sensitivity, not single points |
+| 3 | Stochastic workload generator | Milestone 2 parameter set | Config accepts a workload distribution; N≥10 seeded runs produce exceedance/queue-delay distributions (mean + spread), replacing single-run claims |
+| 4 | Impedance-ratio analysis (`Z_in(f)`) | Milestone 2 | Bode-style magnitude/phase comparison of source vs. load impedance per Middlebrook [1]; connects the averaged model's input impedance to `images/impedance_resonance.svg` |
+| 5 | Multi-bus grid + adaptive scheduling | Milestones 1, 3 | SMIB replaced by a benchmark multi-bus case (e.g., IEEE 9-bus); scheduler reacts to budget messages dynamically (closes the scripted-operator limitation); T3-style ordering re-verified under the richer channel |
 
-##### Semester II milestones (draft)
+##### Responsible-design considerations
 
-1. Battery recharge + energy management → remove per-scenario sizing; honest dynamic-vs-ZIP gap across longer horizons (SOC/gating/C1 landed in Deliverable 5; recharge remains).
-2. Stochastic workload generator replacing the single step.
-3. Impedance-ratio analysis (`Z_in(f)`) per Middlebrook, connecting to `images/impedance_resonance.svg`.
-4. Multi-bus grid benchmark (e.g., IEEE 9-bus) and adaptive/power-aware scheduling using the budget channel.  
+Three commitments govern how this prototype's results may be used. (1) **Label, don't launder:** every artifact records its parameter set, seed, and code revision; simulated components are named as simulated in Section 4, so a reader cannot mistake a model output for a facility measurement. (2) **Report failures as data:** unstable runs, validation rejections, and energy-check flags are written to artifacts and counted in the benchmark — the tool never smooths over a bad outcome, which is what makes its "ok" results meaningful. (3) **Bound the claims:** conclusions are stated for one deterministic step, one parameter set, and the control bandwidth of an averaged model; anything beyond that is labeled a hypothesis or deferred work, per the evidence/assumption split in Section 1.
 
 ---
 
@@ -626,8 +634,9 @@ The following table documents the design evolution across course milestones.
 | November 20, 2026 (Scope revision) | Narrowed Semester I scope per Assignment 1 feedback: one deterministic load step, one reduced converter-plus-storage model, one SMIB grid model; added the distributed operator-to-scheduler power-budget message channel; labeled the outage scenario illustrative; added NERC/ESIG/Manchester evidence; rewrote Sections 2–3 requirements and comparison; added two proposed decision records. | Assignment 1 feedback: scope too broad, missing distributed interaction, scenario lacked stakeholder evidence. |
 | November 20, 2026 (Assignment 2 feedback) | Renamed file to DESIGN.md; corrected Pratt citation to verified INTELEC 2007 paper; added reference cases S (expected stable) and U (expected unstable) with pre-stated tolerances and independent-check requirement; rewrote C1 energy check with explicit signed terms including battery storage; labeled example outputs as illustrative until recorded; replaced comparison-table runtime verdicts with hypotheses tied to one common planned benchmark; named the operator budget-issuance and scheduler job-admission decisions; fixed image paths to `images/`. | Assignment 2 feedback: unsupported performance verdicts, missing reference cases, inconsistent energy terms, broken source link, wrong filename. |
 | November 20, 2026 (Assignment 3) | Selected Approach 2 and accepted both decision records; added Section 4 context/architecture views with Figure 2; added Section 5 component table and the F4 `deliver_budget_and_admit` contract; ran the Section 9 feasibility spike (`evidence/feasibility_step.py`) and recorded actual results: case S stable, case U flagged unstable, dynamic-vs-ZIP gap ~979 V with stated artifact caveat; added required fixes (battery SOC/recharge, C1 loss accounting, plausibility status). | Deliverable 3: which solution, how parts cooperate, one critical interface, and a real feasibility experiment. |
-| November 27, 2026 (Assignment 4) | Resolved Section 5 interface TBDs (job model, exceedance reference, `no_budget` policy, RNG seeding); completed Section 6 with nine records, ownership, rules, and persistence; completed Section 7 with pseudocode, normal/interrupted/overlap sequences, and a sequence diagram; completed Section 8 with four adverse scenarios, two misuse cases, and the selected dropped-message demonstration; drafted Section 10 with five pre-registered tests (T2 honestly expected to fail until SOC fix); refined Section 9 path and drafted Section 11 risks/maintenance; regenerated Figure 2 as Mermaid-rendered SVG. | Deliverable 4: what data and steps produce the required behavior, including when something goes wrong. |
+| November 27, 2026 (Assignment 4) | Resolved Section 5 interface TBDs (job model, exceedance reference, `no_budget` policy, RNG seeding); completed Section 6 with nine records, ownership, rules, and persistence; completed Section 7 with pseudocode, normal/interrupted/overlap sequences, and the `deliver_budget_and_admit` operation flow (Figure 3); completed Section 8 with four adverse scenarios, two misuse cases, and the selected dropped-message demonstration; drafted Section 10 with five pre-registered tests (T2 honestly expected to fail until SOC fix); refined Section 9 path and drafted Section 11 risks/maintenance; regenerated Figure 2 as Mermaid-rendered SVG. | Deliverable 4: what data and steps produce the required behavior, including when something goes wrong. |
 | December 6, 2026 (Assignment 5) | Implemented the working path (`simulator/` package + `configs/` + `evidence/run_all.py` + CI workflow + `README.md`); added `e_batt` SOC state with tapered gating and a new `x_v` DC-bus trim (7-state model); corrected the C1 loss bookkeeping (removed double-counted `R_G i_g²` upstream of the PCC measurement point); recorded observed results for T1–T5 (T2 passes at ≈0.00002 — pre-registered "expected fail" revised with root cause documented); T3 ordering met exactly as pre-registered; added benchmark (1.1–2.3 s wall, ~13.7k `nfev`, inside the 5 s target); fixed Section 8 test cross-references (were off by one) and reconciled Sections 4–6 state lists with the built model. | Deliverable 5: what does a small implementation actually do — working path, initial evidence, honest failures. |
+| December 11, 2026 (Assignment 6) | Finalized all twelve sections: header/deadlines updated; progress note rewritten for final state; Section 3 comparison verdicts converted from hypotheses to observed results (+439.8 V delta cited); Section 9 placeholder wording updated to recorded measurements; Section 10 test-spec heading de-drafted; Section 11 completed — risks finalized, recovery consolidated, battery-recharge future change expanded into a components/interfaces/data/tests table, Semester II milestones converted to a dependency + completion-criteria table, responsible-design considerations added; feedback record, open questions, and supporting media updated; result figures (`evidence/figures/*.png` via `evidence/plot_results.py`) added and embedded in Section 10. Post–Deliverable-5 commit corrections (figures, hosted-CI record, consistency fixes) were identified at the December 7 presentation. | Deliverable 6: can someone understand, reproduce, and continue this project — final reconciliation and continuation plan. |
 
 ##### Feedback response record
 
@@ -639,8 +648,10 @@ The following table documents the design evolution across course milestones.
 | Assignment 2 feedback (carried forward): settling needs reference cases; energy check needs signed terms | Case U behavior implemented as the `UNSTABLE/NONPHYSICAL` plausibility status in Section 7/8 and test T4; `e_batt` added as a signed SOC record in Section 6 feeding `ΔE_stored` | Section 6 `ConverterState.e_batt` and Section 10 T2 both reference the same C1 formula |
 | Deliverable 4 checkpoint: resolve interface details, cover failure behavior, pre-register tests | Section 5 TBDs resolved; Sections 6–8 completed; T2 pre-registered as expected-fail rather than tuned to pass | Test table T1–T5 maps to F1–F4 and C1; exceedance semantics in Section 5 match Section 6 `SchedulerState` fields |
 | Assignment 5: working path + initial evidence + benchmark + reconciliation | Built `simulator/` end-to-end; ran all five tests; recorded benchmark vs. spike baseline; reconciled Sections 4–6 with the built model (added `e_batt`, `x_v`; clarified `P_load` semantics); fixed Section 8 test cross-references; updated Section 11 with real run/recovery instructions | Section 9 recorded-results table matches `results/*/metrics.json`; Section 10 statuses cite `run_id`s; Section 11 startup commands verified locally |
+| Assignment 5 presentation guidance (instructor communique, Dec 7): 6-minute cap; focus on coverage of weekly work and technical reasoning | Final talk led with the two-week arc (spike → working path) and gave the energy-imbalance root cause and `x_v` trim the most time; feedback question asked on F3 comparison scope | Speech structure recorded in session notes; F3 steady-state-form question carried into open questions below |
+| Assignment 6: final package — reconcile twelve sections, resolve key issues, complete Section 11, update records, package check | Converted Section 3 verdicts to observed; expanded Section 11 (future-change table, milestone dependencies/criteria, responsible-design); added result figures; updated header, progress note, feedback record, revision history | Section 11 now has startup/diagnosis/recovery + future change + milestones + risks; all "draft" labels removed; checklist below self-audited |
 
-**Unresolved feedback items:** none blocking. The C1 energy imbalance is resolved (≈0.00002 on `case-s`), with the honest finding that its root cause was bookkeeping (double-counted `R_G i_g²`) plus missing DC-bus regulation — not missing SOC alone; the pre-registered "expected fail" and its revision are both preserved in Section 10. Carried-forward caveats for reviewers: the battery is sized per scenario (no recharge — depletion collapses the DC bus), the `x_v` trim gains are untuned placeholders, and all electrical parameters remain assumed values. The dynamic-vs-ZIP gap narrowed from ~979 V (spike) to +439.8 V once the battery stopped being an infinite source — the honest gap is now measured, and its parameter sensitivity is open work.
+**Unresolved and partial feedback items:** (a) **Battery recharge — deferred, not resolved.** It is the most important known defect (depletion collapses the DC bus) but is explicitly Semester II milestone 1 with a defined completion criterion (T6); the 6-week scope did not allow it. (b) **Parameter sourcing — partial.** All electrical values remain assumed placeholders; milestone 2 schedules the citation/sweep work. (c) **F3 steady-state-only comparison — pending.** The ZIP baseline is algebraic, so peak-deviation/settling-time comparison is reported for the dynamic model only; flagged to the instructor on December 7, treated as acceptable unless feedback says otherwise (documented in Section 9 reconciliation note (c)). (d) **`x_v` trim gains untuned — acknowledged.** Chosen for stability, not optimality; labeled in the Section 11 risk table. The C1 energy imbalance is resolved (≈0.00002 on `case-s`), with the honest finding that its root cause was bookkeeping (double-counted `R_G i_g²`) plus missing DC-bus regulation — not missing SOC alone; the pre-registered "expected fail" and its revision are both preserved in Section 10. The dynamic-vs-ZIP gap narrowed from ~979 V (spike) to +439.8 V once the battery stopped being an infinite source — the honest gap is now measured, and its parameter sensitivity is open work (milestone 2).
 
 ##### Open questions
 The following table tracks active engineering uncertainties, their significance, and planned actions.
@@ -648,7 +659,7 @@ The following table tracks active engineering uncertainties, their significance,
 | Open Question | Why It Matters | Next Action |
 | ------ | ------ | ------ |
 | ~~Does a delayed or lost power-budget message measurably increase budget exceedance and queued work versus a fresh message?~~ **Answered (Deliverable 5):** yes — exceedance 0 < 40 < 45 MW·s and queue delay 4.0 > 1.0 > 0 job·s across fresh/delayed/lost; delayed and lost runs additionally drove `v_dc` into flagged-unstable transients | This was the distributed-systems question the prototype exists to answer | Closed by `results/t3-*`; Semester II can ask sharper variants (retry policies, partial staleness) |
-| Does the single reduced converter-plus-storage model produce a peak voltage deviation at the PCC measurably different from the static ZIP baseline for the same step? | Partially answered twice: spike gap ~979 V (inflated by infinite battery); full pipeline gap **+439.8 V** with bounded SOC — the honest gap is now measured but its parameter sensitivity is unknown | Re-run the comparison across a small parameter sweep (Deliverable 6 / Semester II) |
+| Does the single reduced converter-plus-storage model produce a peak voltage deviation at the PCC measurably different from the static ZIP baseline for the same step? | Partially answered twice: spike gap ~979 V (inflated by infinite battery); full pipeline gap **+439.8 V** with bounded SOC — the honest gap is now measured but its parameter sensitivity is unknown | Re-run the comparison across a small parameter sweep — now scheduled as Semester II milestone 2 |
 | Do the illustrative step parameters (20 MW, millisecond ramp) sit in a realistic range for AI cluster ramps? | All scenario numbers are placeholders until justified; wrong magnitudes would invalidate the voltage-deviation comparison | Cite ramp-rate data from NERC/ESIG reports or label parameters explicitly as assumptions in results. |
 
 ##### Assistance and reuse
@@ -675,19 +686,20 @@ Each entry links to the specific work (paper, standard, report, or documentation
 * **Test configs:** `configs/case_s.json`, `configs/case_u.json`, `configs/t3_fresh.json`, `configs/bad_{budget,loss,step}.json` (the T3 delayed/lost variants are generated by `evidence/run_t3.py`).
 * **Evidence runners:** `evidence/run_t3.py` (T3 three conditions + ordering check), `evidence/run_all.py` (full Deliverable-5 evidence set; CI entry point).
 * **Run artifacts:** `results/case-s/`, `results/case-u/`, `results/t3-{fresh,delayed,lost}/` — each with `config.json` (incl. versions + seed), `timeseries.csv`, `metrics.json`, `scheduler_report.json`, `run_log.txt`.
-* **Package docs:** `README.md` (setup, run instructions, real-vs-simulated list, known limitations); `requirements.txt` (pinned); `.github/workflows/ci.yml` (CI check).
+* **Package docs:** `README.md` (setup, run instructions, real-vs-simulated list, known limitations); `requirements.txt` (pinned); `.github/workflows/ci.yml` (CI check — hosted run #1 green, 2026-12-06).
+* **Result figures (Section 10):** `evidence/figures/case_s_timeseries.png` (T1 normal run: `v_pcc` dynamic vs. ZIP baseline, `v_dc`, power traces), `evidence/figures/t3_message_conditions.png` (T3 adverse comparison — embedded in Section 10), `evidence/figures/case_u_unstable.png` (T4 collapse). All generated by `evidence/plot_results.py` from `results/*/`.
 * **Impedance sketch (supporting, later sections):** `images/impedance_resonance.svg` — Editable sketch of overlapping source/load impedance magnitudes and phase for the deferred impedance-ratio discussion.
 * **Operation Flow Diagram (Figure 3):** `images/budget_flow.svg` — Rendered from editable Mermaid source `evidence/budget_flow.mmd` (re-render with `npx -y @mermaid-js/mermaid-cli -i evidence/budget_flow.mmd -o images/budget_flow.svg`). A static image is used instead of an inline Mermaid block because client-side Mermaid rendering loads slowly on GitHub.
 
 ##### Final document check
-* [ ] Terms and examples make the project understandable to a beginner.
-* [ ] All twelve sections contain project-specific content.
-* [ ] Requirements connect to design and tests.
-* [ ] Architecture, components, data, and algorithms agree.
-* [ ] Targets and plans are separate from observations.
-* [ ] Tables, images, pseudocode, references, and evidence links render correctly.
-* [ ] Images have alternative text, captions, and readable labels.
-* [ ] Run instructions and evidence support reproduction.
-* [ ] I am prepared to present my work and orally review the same selected group mate.
-* [ ] Remaining work and maintenance needs are explicit.
-* [ ] Instructional placeholders are removed from the final submission.
+* [x] Terms and examples make the project understandable to a beginner.
+* [x] All twelve sections contain project-specific content.
+* [x] Requirements connect to design and tests.
+* [x] Architecture, components, data, and algorithms agree.
+* [x] Targets and plans are separate from observations.
+* [x] Tables, images, pseudocode, references, and evidence links render correctly.
+* [x] Images have alternative text, captions, and readable labels.
+* [x] Run instructions and evidence support reproduction.
+* [x] I am prepared to present my work and orally review the same selected group mate.
+* [x] Remaining work and maintenance needs are explicit.
+* [x] Instructional placeholders are removed from the final submission.
