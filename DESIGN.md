@@ -384,7 +384,7 @@ Assignment 1 feedback asked for the minimum fields a record must hold. Section 6
 
 ### 5.5 Interface details
 
--The four items left open in Assignment 3 are now decided. Sections 6 and 7 use these decisions.
+The four items left open in Assignment 3 are now decided. Sections 6 and 7 use these decisions.
 
 | Open item | Decision | Reason |
 |---|---|---|
