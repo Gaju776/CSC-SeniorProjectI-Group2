@@ -1,1 +1,11 @@
-{"reserved_until": {"255": 256}, "restart_floor": {"255": 256}}
+{
+ "key_id": {
+  "255": "c51dd533f6c16d86"
+ },
+ "reserved_until": {
+  "255": 256
+ },
+ "restart_floor": {
+  "255": 256
+ }
+}

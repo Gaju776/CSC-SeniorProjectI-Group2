@@ -1,64 +1,173 @@
 {
-  "normal": {
+  "TS1_normal": {
     "ack_received": true,
-    "round_trip_ms": 3.387,
+    "round_trip_ms": 3.307,
     "autopilot_mode": "RTL",
     "plain_frame_bytes": 45,
     "protected_frame_bytes": 65,
     "command_bytes_readable_on_link": false,
-    "rejected_at_drone": [],
+    "positions_sent": 20,
+    "positions_received": 20,
+    "positions_identical": true,
+    "latitude_readable_on_link": false,
+    "rejections": [],
     "passed": true
   },
-  "restart_saved": {
+  "TS2_replay": {
+    "a_replay_after_2s_executed": false,
+    "b_two_copies_executed": 1,
+    "c_replay_after_gcs_restart_executed": false,
+    "next_command_acknowledged": true,
+    "gcs_counters_reused_after_restart": [],
+    "drone_log": [
+      "2026-12-14 17:35:42 peer=255 counter=1 REPLAYED",
+      "2026-12-14 17:35:42 peer=255 counter=2 REPLAYED",
+      "2026-12-14 17:35:43 peer=255 counter=1 REPLAYED"
+    ],
+    "passed": true
+  },
+  "TS3_restart_saved": {
     "captured_counter": 5,
+    "startup_refused": null,
     "replay_executed_by_autopilot": false,
-    "drone_rejections_after_restart": [
-      "REPLAYED"
-    ],
     "next_real_command_acknowledged": true,
-    "gcs_next_counter_after_resync": 258,
-    "drone_restart_floor": 512,
-    "any_counter_reused_by_gcs": false,
-    "counters_reused_by_drone_after_restart": [],
-    "counter_file_writes_gcs": 4,
+    "drones_2_and_3_acknowledged": [
+      true,
+      true
+    ],
+    "gcs_next_counter_for_drone_1": 258,
+    "drone_1_restart_floor": 512,
+    "counters_reused_by_drone_1_with_same_key": [],
+    "drone_1_log": [
+      "2026-12-14 17:35:43 peer=255 counter=5 REPLAYED"
+    ],
     "passed": true
   },
-  "restart_without_file": {
+  "TS3_restart_file_lost": {
     "captured_counter": 5,
-    "replay_executed_by_autopilot": true,
-    "drone_rejections_after_restart": [],
-    "next_real_command_acknowledged": false,
-    "gcs_next_counter_after_resync": 7,
-    "drone_restart_floor": 256,
-    "any_counter_reused_by_gcs": false,
-    "counters_reused_by_drone_after_restart": [
-      1,
-      2,
-      3
+    "startup_refused": "COUNTER_FILE_MISSING",
+    "replay_executed_by_autopilot": false,
+    "replay_after_new_key_executed": false,
+    "next_real_command_acknowledged": true,
+    "drones_2_and_3_acknowledged": [
+      true,
+      true
     ],
-    "counter_file_writes_gcs": 2,
-    "passed": false
+    "gcs_next_counter_for_drone_1": 2,
+    "drone_1_restart_floor": 256,
+    "counters_reused_by_drone_1_with_same_key": "new key: not applicable",
+    "drone_1_log": [
+      "2026-12-14 17:35:44 peer=- counter=- STARTUP_REFUSED COUNTER_FILE_MISSING",
+      "2026-12-14 17:35:44 peer=255 counter=5 AUTH_FAILED"
+    ],
+    "passed": true
   },
-  "benchmark": {
-    "baseline (plain MAVLink, proxies pass through)": {
+  "TS4_altered_forged": {
+    "frames_sent": 200,
+    "executed": 0,
+    "auth_failed_logged": 200,
+    "drone_highest_after": 2,
+    "next_real_command_acknowledged": true,
+    "passed": true
+  },
+  "TS6_per_drone_revocation": {
+    "command_to_drone_2_acknowledged": true,
+    "executed_after_command_to_2": {
+      "1": 0,
+      "2": 1,
+      "3": 0
+    },
+    "drone_2_frame_executed_by_drone_1": 0,
+    "drone_1_log": [
+      "2026-12-14 17:35:46 peer=255 counter=1 AUTH_FAILED"
+    ],
+    "command_to_revoked_drone_3_acknowledged": false,
+    "gcs_send_refused": [
+      "REVOKED"
+    ],
+    "revoked_frames_rejected_at_gcs": 24,
+    "drones_1_and_2_after_revocation": [
+      true,
+      true
+    ],
+    "passed": true
+  },
+  "TS7_storage_failure": {
+    "command_acknowledged_while_failing": false,
+    "counters_used_while_failing": [],
+    "gcs_log": [
+      "2026-12-14 17:35:48 peer=1 counter=1 STORAGE_FAILED"
+    ],
+    "command_acknowledged_after_storage_fixed": true,
+    "passed": true
+  },
+  "TS5a_benchmark": {
+    "baseline": {
       "commands": 1000,
       "acknowledged": 1000,
       "timeouts": 0,
-      "median_ms": 0.211,
-      "p95_ms": 0.27,
-      "max_ms": 3.488,
+      "median_ms": 0.22,
+      "p95_ms": 0.274,
+      "max_ms": 0.741,
       "link_bytes_per_command": 60.0
     },
     "protected": {
       "commands": 1000,
       "acknowledged": 1000,
       "timeouts": 0,
-      "median_ms": 0.34,
-      "p95_ms": 0.425,
-      "max_ms": 3.81,
+      "median_ms": 0.312,
+      "p95_ms": 0.454,
+      "max_ms": 3.408,
       "link_bytes_per_command": 100.0
     },
-    "added_median_ms": 0.129,
-    "added_p95_ms": 0.155
+    "added_median_ms": 0.092,
+    "added_p95_ms": 0.18
+  },
+  "TS5b_radio": {
+    "baseline": {
+      "q2_telemetry_only_no_loss": {
+        "avg_link_use_pct": 54.9,
+        "max_link_use_pct": 54.9,
+        "commands_sent": 0,
+        "commands_arrived": 0,
+        "one_way_median_ms": null,
+        "one_way_p95_ms": null,
+        "manual_control_received_by_drone_3": 400
+      },
+      "q1_with_commands_10pct_loss": {
+        "avg_link_use_pct": 58.9,
+        "max_link_use_pct": 59.0,
+        "commands_sent": 80,
+        "commands_arrived": 67,
+        "one_way_median_ms": 8.97,
+        "one_way_p95_ms": 19.52,
+        "manual_control_received_by_drone_3": 354
+      }
+    },
+    "protected": {
+      "q2_telemetry_only_no_loss": {
+        "avg_link_use_pct": 86.8,
+        "max_link_use_pct": 86.8,
+        "commands_sent": 0,
+        "commands_arrived": 0,
+        "one_way_median_ms": null,
+        "one_way_p95_ms": null,
+        "manual_control_received_by_drone_3": 400
+      },
+      "q1_with_commands_10pct_loss": {
+        "avg_link_use_pct": 93.4,
+        "max_link_use_pct": 93.8,
+        "commands_sent": 80,
+        "commands_arrived": 70,
+        "one_way_median_ms": 40.79,
+        "one_way_p95_ms": 84.34,
+        "manual_control_received_by_drone_3": 353
+      }
+    },
+    "added_p95_ms": 64.82,
+    "projection_pct": {
+      "baseline": 54.9,
+      "protected": 86.8
+    }
   }
 }
