@@ -731,9 +731,9 @@ These are outside what the prototype handles. If they happen, the recovery claim
 | 3 | Collect, clean, extract, index run in order with a task retry | **Built**; Airflow is **simulated** by `run_pipeline()`, which retries a failed step once |
 | 4 | Search returns results with their provenance | **Built** (test T1) |
 | 5 | Newer revision and model change keep history | **Built** for the model change (test T3); a newer-revision run is **incomplete** (T4 not yet run) |
-| 6 | Failure injector and crash test | **Deferred to Semester II** (Section 11.7, milestones 2 to 4) |
+| 6 | Failure injector and crash test | **Built** (test T2) |
 | 7 | Baseline and benchmark | **Built** (Section 10.3) |
-| 8 | Real Airflow DAG, Common AI provider, real model, fixture builder for live Wikipedia and eCFR pages | **Blocked for this checkpoint**: not set up yet; planned for Assignment 6 and Semester II |
+| 8 | Real Airflow DAG, Common AI provider, real model, fixture builder for live Wikipedia and eCFR pages | **Deferred to Semester II** (Section 11.7, milestones 2 to 4) |
 
 The working path carries one real operation end to end: a document is collected, cleaned, run through the extraction step, indexed, and found by search with its full provenance, which is requirement F4. The extraction step uses `stub_model()`, a deterministic stand-in that returns the same typed fields the real model would, so the provenance logic can be tested before the model is connected.
 
