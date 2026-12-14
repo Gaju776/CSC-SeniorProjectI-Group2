@@ -850,6 +850,32 @@ GROUP BY output_identity HAVING COUNT(*) > 1;
 
 **Current limit.** Diagnosis today uses the test log, the evidence files, and the store itself. Once the real Airflow DAG is connected, the Airflow task log will be the first place to look for which task failed. The provenance store will still be the authority on which identities inside that task finished (Section 4.4).
 
+### 11.6 Likely future change: replacing the stub with a real model
+
+*Proposed; not yet implemented.*
+
+The most likely next change is replacing `stub_model()` with a real language model. It is the next step in Section 9.1 and is needed before Q1 can be judged fairly (Section 10.3). The plan is a local model through Ollama, called through Airflow's Common AI provider [5], [7], with a hosted model through an API key as the fallback (Section 4.1).
+
+**Why the change should stay contained.** The extraction step was built so that the model call is one line inside `extract_fields()`. Everything around it stays the same, because it depends only on the identity and the returned fields, not on what produced them. That includes the pending record, the attempt count, the prompt-hash check, and the conditional update to complete.
+
+| Area | What changes | What stays the same |
+|---|---|---|
+| **Components** | `stub_model()` is replaced by a call through the Common AI provider. The model service becomes a real outside participant (Section 4.1). The real Airflow DAG is needed to use the provider, so this change depends on milestone 1 in Section 11.7 | Collect, clean, index, search, and the provenance store are unchanged |
+| **Interfaces** | The call gains a real 60-second timeout (Section 7.1), and the 10- and 20-second waits between attempts are turned back on. A real model can now produce the "invalid output" outcome (A3), such as a date written as "next spring," which the stub never does | The `extract_fields()` contract and its outcomes in Section 5.2 are unchanged. The `valid()` type check stays as the gate between the model and the store |
+| **Data** | The `model` field holds a real model name and version, such as an Ollama tag, instead of `model-a`. `PROMPT_TEXT` holds the real prompt, and its hash is stored as before. Every existing stub output keeps its identity and stays in the store as history (C2) | No new tables or fields are needed. A new model name creates new identities, so nothing already stored is edited (R9) |
+| **Tests** | T1 and the benchmark switch to the real model and record its name, version, and machine. Q1 is measured again under its real condition. A new test covers A3 with a malformed model answer. T3 keeps a forced timeout, since a real timeout cannot be triggered on demand | T2 does not touch the model and is unchanged. The 9.2 check is unchanged. Tests that need repeatable output can keep using the stub, labeled as such |
+
+**New risks this change brings.**
+- **Different answers on repeated calls.** The same model and prompt may return different fields on a second run (assumption in Section 2.4). This does not break C1, because a complete identity is never called again, but it does mean a rerun into an empty store may not reproduce the same fields. The stored output, not a rerun, is the record of what the model said.
+- **Speed on a laptop.** A local model may hit the 60-second timeout often (Section 11.1). The fallback is a hosted model, which changes only the connection setting.
+- **Instructions inside document text (misuse M2).** A real model can be misled by text inside a document, which the stub cannot. Section 11.8 covers the response.
+
+**How to confirm the change worked.**
+- T1 to T3 still pass with the real model in place.
+- The A3 test fails an output and reports why.
+- Q1 is reported with real model time counted in both configurations.
+- All stub-era outputs are still in the store under their original identities.
+
 ## 12 Revision history and references
 
 ### Changes to this design
