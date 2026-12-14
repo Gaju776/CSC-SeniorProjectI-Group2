@@ -815,6 +815,41 @@ T1, T2, and T3 have now been run on the working path, with expected results writ
 - **An identity is marked failed:** it stays failed. To redo it, change the prompt or model version, which creates a new identity rather than editing the failed one.
 - **The provenance file is corrupted or deleted:** there is no backup in the prototype; rerun from the fixture into an empty store. This is an excluded condition (Section 8.4).
 
+- ### 11.5 Diagnosis
+
+When a run or test does not end as expected, check these in order. Each step says where to look and what the answer means.
+
+| Symptom | Where to look | What it means | What to do |
+|---|---|---|---|
+| The test script ends with a failed count above 0 | The `FAIL` line in [evidence/test_log.txt](evidence/test_log.txt) and `results` in [evidence/test_summary.json](evidence/test_summary.json) | The named test's actual result did not match its expected result; the detail line shows both | Compare the detail line against the expected result in Section 10, then check the matching record table below |
+| A step reports "injected crash after saving N items" | The step's line in `test_log.txt` | Expected in T2 only: the failure injector stopped the step on purpose | Rerun; the retry should finish the rest (Section 11.4) |
+| A document has text but no AI fields in search | `ai_output` row for that identity: `status`, `attempts`, `failure_reason` | `pending` means the model call has not finished; `failed` means three attempts were used up | `pending`: rerun the extract step. `failed`: read `failure_reason`, then use a new model or prompt version (Section 11.4) |
+| The extract step returns `PROMPT_MISMATCH` | The stored `prompt_hash` vs the active prompt's hash | The prompt text changed but its version name did not (misuse M1) | Give the new prompt text a new version name; the old outputs stay as they are |
+| The extract step returns `MISSING_INPUT` | `cleaned_text` row for that text identity | The clean step has not completed that document yet | Run the clean step first |
+| The clean step stops on a content-hash mismatch | `document_version.content_hash` vs a fresh hash of the fixture file | The fixture file changed after collection (misuse M3) | Restore the fixture file, or collect it again as a new version |
+| A run never finishes | `run_log` row for that run: `finished_at` is empty | The run stopped partway; some identities may still be pending | Rerun; complete identities are skipped |
+| CI shows a red X | The failed step in the GitHub Actions log, then the `evidence` artifact from that run | Either a test failed (same as the first row) or a required file is missing from the commit | Fix and push again; record the new commit ID |
+
+**Useful checks against the provenance store.** These read the SQLite file directly and change nothing:
+
+```sql
+-- How many outputs are in each state
+SELECT status, COUNT(*) FROM ai_output GROUP BY status;
+
+-- Outputs still pending, oldest first (open question: when to mark these abandoned)
+SELECT output_identity, attempts, started_at FROM ai_output
+WHERE status = 'pending' ORDER BY started_at;
+
+-- Failed outputs and why
+SELECT output_identity, failure_reason FROM ai_output WHERE status = 'failed';
+
+-- Any identity stored more than once (should always return nothing; rule R3)
+SELECT output_identity, COUNT(*) FROM ai_output
+GROUP BY output_identity HAVING COUNT(*) > 1;
+```
+
+**Current limit.** Diagnosis today uses the test log, the evidence files, and the store itself. Once the real Airflow DAG is connected, the Airflow task log will be the first place to look for which task failed. The provenance store will still be the authority on which identities inside that task finished (Section 4.4).
+
 ## 12 Revision history and references
 
 ### Changes to this design
