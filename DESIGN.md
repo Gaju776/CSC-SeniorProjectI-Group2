@@ -2,16 +2,20 @@
 
 **Author:** Dorcas Bwenge Gaju
 **Course:** CSC 59866 Senior Project I, Fall 2026
-**Last updated:** December 7, 2026 (Assignment 5)
-**Status:** Sections 1 to 8 complete; working path, tests, and benchmark recorded in Sections 9 and 10; Section 11 drafted; Section 12 current.
+**Last updated:** December 14, 2026 (Assignment 6, final Semester I version)
+**Status:** All twelve sections complete. Prototype v0.3 on branch `Gaju`; code commit `c2ed630`; CI [run #21](https://github.com/Gaju776/CSC-SeniorProjectI-Group2/actions/runs/49410845898) passed.
+
+**Status labels used in this document.** **Proposed:** designed, not built. **Implemented:** built in the prototype. **Observed:** measured or seen in a test run, with a link to the evidence. **Blocked:** cannot be done yet because something it depends on is missing. **Deferred:** moved to Semester II on purpose.
 
 ## Progress note
 
-**Assignment 5.** This week I built the first working path. A test GCS client sends a command through the GCS-side proxy, a link emulator, and the drone-side proxy to a mock autopilot, all over real network sockets, and gets the acknowledgment back. The normal test passed, and the drone-restart test passed with saved counters. Running the restart without the counter file failed as expected: the replayed command was executed and the drone reused counters 1 to 3, which confirmed why the file is required. The benchmark added 0.13 ms at the median over the plain baseline on one computer, which says nothing yet about a real radio. Nine unit tests run in CI. Blocked: ArduPilot SITL and real GCS software. Next step: connect them.
+**Assignment 6.** I fixed the most important problem from Assignment 5: a proxy whose counter file was missing used to start from zero, which let a replayed command through and reused counters. Now the counter file is created at enrollment and tied to its key, and a proxy refuses to start if the file is missing, damaged, or belongs to another key. The fix is to enroll a new key, which I also built (`enroll.py`, with re-key and revoke). The end-to-end path now runs three drones, and seven end-to-end tests pass (TS1 to TS4, TS6, TS7, and TS3 in both forms), plus 16 unit tests in CI. I also measured the radio for the first time: three drones on one emulated 57.6 kbit/s radio use 86.8% of it with protection, exactly what the earlier calculation predicted, so **Q2 is not met** when one drone is flown by hand. Under a heavier stress load, protection also added 65 ms at the 95th percentile, so **Q1 is not met** in that case. Both are the first problems for Semester II (Section 11.5). Still blocked: ArduPilot SITL and real GCS software.
+
+**Assignment 5.** I built the first working path: a test GCS client, the GCS-side proxy, a link emulator, the drone-side proxy, and a mock autopilot over real network sockets. The normal and restart tests passed; the restart without the counter file failed, which led to this week's fix.
 
 ## Open question
 
-What added delay is acceptable before an approach is too slow? Manual piloting, where the operator reacts in real time, probably needs a tighter limit than an autonomous mission that follows uploaded waypoints. Q1 in Section 2 uses a proposed value until I find a better basis. I plan to check how often autopilots expect manual control messages and when their link-loss failsafes trigger, and to look for published studies on control delay.
+What added delay is acceptable before an approach is too slow? Manual piloting probably needs a tighter limit than an autonomous mission. Q1 still uses a proposed 50 ms. This week's radio test showed that most of the added delay comes from waiting for a busy radio, not from encryption (Section 10.4), so the answer depends more on how full the link is than on the cipher. I still need a published basis for the limit.
 
 ## Contents
 
@@ -114,7 +118,7 @@ A volunteer search-and-rescue team flies three drones over a forest to find a mi
 
 - Real flights and real drone hardware; all testing is in simulation.
 - Designing a new encryption or key-exchange algorithm.
-- Key rotation, revocation, recovery, and handover this semester (moved to Semester II).
+- Changing keys during a flight, over the air, and handing a drone from one GCS to another (deferred to Semester II). Enrolling, re-keying, and revoking on the ground were added this semester (Section 6).
 - Video streams and other payload data; only command and telemetry messages are covered.
 - Defending against radio jamming, or GPS spoofing of the drone's navigation.
 - Securing the GCS computer itself, such as malware or operator accounts.
@@ -126,7 +130,7 @@ A volunteer search-and-rescue team flies three drones over a forest to find a mi
 
 ## 2 Requirements and system specification
 
-The requirements below describe what the protected link must do, not how it does it. The mechanism is chosen in Section 3. IDs stay fixed so later sections and tests can refer to them. **F** marks a functional requirement, **C** a correctness rule that must never be broken, and **Q** a quality target. Every check below is *planned*; none has been run yet.
+The requirements below describe what the protected link must do, not how it does it. The mechanism is chosen in Section 3. IDs stay fixed so later sections and tests can refer to them. **F** marks a functional requirement, **C** a correctness rule that must never be broken, and **Q** a quality target. The checks were written before any test ran; the result of each one is in Section 10.3.
 
 ### 2.1 Functional requirements
 
@@ -150,7 +154,7 @@ These must hold in every run, not just most runs. A system could satisfy them by
 
 ### 2.3 Quality targets (proposed)
 
-Both targets are **proposed** values. Neither has been measured. I will revise them after measuring the unprotected baseline, and record the reason for any change.
+Both targets are still **proposed** values: I kept them unchanged so the measurements could be judged against the targets I set in advance. Both were measured this week, and neither is met in the hardest case.
 
 | ID | Measure | Proposed target | Conditions |
 | --- | --- | --- | --- |
@@ -159,7 +163,7 @@ Both targets are **proposed** values. Neither has been measured. I will revise t
 
 **Why these values.** The 50 ms value is a starting point chosen to stay well below the reaction time of a human pilot; it is not based on a measurement yet (see the open question). The 80% limit leaves room for bursts and retransmissions on a shared radio.
 
-**Evidence so far (Section 9).** Q1: with the selected approach, one command takes 3.5 ms longer on a 57.6 kbit/s link than without protection; the proxy hop is not measured yet. Q2: three drones on one shared channel are projected to use 71.9% of the link if all fly autonomously and 86.8% if one is flown by hand, so Q2 is at risk in the hand-flown case. Both values stay proposed until measured with an autopilot simulator.
+**Observed (Section 10.4, TS5).** Q2: three drones, one flown by hand, on one emulated 57.6 kbit/s radio used **86.8%** of the link with protection, against 54.9% without: **not met**. This matches the earlier calculation exactly. Q1: with no radio limit, protection added about 0.1 ms. On the emulated radio, under a stress load with a command every 0.25 s and 10% loss, it added **65 ms at the 95th percentile: not met**, because frames wait for a link that is more than 90% busy. Both are still measured on one computer with stand-in software, not on a real radio.
 
 ### 2.4 Example inputs and outputs
 
@@ -232,7 +236,7 @@ I selected **approach C: per-message authenticated encryption, with a separate k
 
 **Why.** C is the only approach that met every correctness rule in the experiment (C1, C2, C3) and the per-drone requirement F4. B blocks forgeries but leaves positions readable (C3 fails) and, as usually deployed, uses one key for the whole fleet (F4 fails). D could meet the security rules, but it needs an IP link and a handshake that must restart after a dropped connection, which does not fit a serial telemetry radio and would take most of the six weeks to set up. A stays as the baseline for every measurement.
 
-**What it costs.** C adds 32 bytes per message, compared with 12 for A and 25 for B. That is about 3.5 ms more link time per command, far below the 50 ms target in Q1. It is harder on Q2: on one shared 57.6 kbit/s channel, three drones with one flown by hand are projected to use 86.8% of the link (Section 9.3). This is the main risk I carry forward.
+**What it costs.** C adds 32 bytes per message, compared with 12 for A and 25 for B. That is about 3.5 ms more link time per command. On one shared 57.6 kbit/s channel, three drones with one flown by hand use 86.8% of the link, which was first calculated (Section 9.3) and then observed on the emulated radio (Section 10.4). On a link that full, frames also wait longer, so Q1 is affected too. This is the main risk I carry into Semester II.
 
 ### 3.4 Decision record 1: protection approach
 
@@ -307,15 +311,18 @@ The operator keeps using normal GCS software, and the autopilot is unchanged. Th
 
 ### 4.5 What was built
 
+Status at prototype v0.3 (commit `c2ed630`).
+
 | Part in Figure 3 | Status | Code |
 | --- | --- | --- |
-| GCS-side and drone-side proxies | **Built and working** over UDP on one computer | [prototype/uavsec/udp_path.py](prototype/uavsec/udp_path.py), [secure_link.py](prototype/uavsec/secure_link.py) |
-| Link emulator and attack harness | **Built**: forwards, drops, records, and injects frames | `LinkEmulator` in udp_path.py |
-| Saved state (keys, counters, event log) | **Built**: `counters.json` and `events.log` per proxy; keys are passed in as a fixed test key | secure_link.py |
-| GCS software | **Simulated** by a test client that sends COMMAND_LONG and waits for COMMAND_ACK. Real GCS software is **blocked** until the autopilot simulator runs | `TestGCS` |
-| Autopilot | **Simulated** by a mock that switches mode on RETURN_TO_LAUNCH and answers COMMAND_ACK. ArduPilot SITL is **blocked**: not yet installed and tested on my laptop | `MockAutopilot` |
-| Enrollment step and `keys.json` (R1) | **Incomplete**: the key is a fixed test value in the code | |
-| Three drones | **Incomplete**: the code supports several peers, but the end-to-end run uses one drone | |
+| GCS-side and drone-side proxies | **Implemented** over UDP on one computer; startup checks refuse a missing, damaged, or mismatched counter file | [udp_path.py](prototype/uavsec/udp_path.py), [secure_link.py](prototype/uavsec/secure_link.py) |
+| Link emulator and attack harness | **Implemented**: one channel per drone, a shared 57.6 kbit/s limit, loss, delay; records, holds, and injects frames | `LinkEmulator` in udp_path.py |
+| Saved state | **Implemented**: `keys.json`, `counters.json` (tied to its key), and `events.log` per proxy | secure_link.py |
+| Enrollment, re-key, revoke (R1) | **Implemented** on the ground only | [enrollment.py](prototype/uavsec/enrollment.py), [enroll.py](prototype/enroll.py) |
+| Three drones | **Implemented** in the end-to-end tests (TS3, TS5, TS6) | run_end_to_end.py |
+| GCS software | **Simulated** by a test client that sends commands and manual control and collects telemetry. Real GCS software is **blocked** until the autopilot simulator runs | `TestGCS` |
+| Autopilot | **Simulated** by a mock that acts on COMMAND_LONG, answers COMMAND_ACK, and streams telemetry. ArduPilot SITL is **blocked**: not yet installed and tested on my laptop | `MockAutopilot` |
+| Key changes during flight, GCS handover | **Deferred** to Semester II (Section 11.4) | |
 
 ---
 
@@ -334,7 +341,8 @@ Both proxies are built from the same components.
 | Checker | Checks the tag and decrypts the payload; rejects anything that fails | None directly; tells the replay guard to record a counter only after a frame passes |
 | Forwarder | Sends accepted plain MAVLink to the local side, or protected frames to the link | None |
 | Event log | Records every rejected frame with time, drone, and reason (F5) | Appends to the log file |
-| Key and counter store | Loads keys at startup; saves counters so they survive a restart | Key table file, counter file |
+| Key and counter store | Loads keys at startup; refuses to start if the counter file is missing, damaged, or belongs to another key; saves counters so they survive a restart | Key table file, counter file |
+| Enrollment tool | On the ground: creates a drone's key on both sides with a fresh counter entry; re-keys or revokes a drone | Writes the key table and counter file |
 
 ### 5.2 Interface contract: deliver a protected command (OP-1)
 
@@ -353,7 +361,8 @@ Drone-side proxy:  accept(protected_frame)           -> (ACCEPTED, mavlink_frame
 | **Preconditions** | The drone is enrolled (its key is in the key table); the counter file is loaded | This drone's key and counter file are loaded |
 | **Output** | Protected frame: header, counter, encrypted payload, tag, CRC (payload + 32 bytes) | On success, the original plain MAVLink frame, forwarded to the autopilot |
 | **State changes** | `next_counter` for that drone increases by 1. When it passes `reserved_until`, a new block of 256 is reserved and saved before the frame is sent (Section 6.2) | Only if the frame passes every check: `highest` and `window` are updated, and `restart_floor` is saved when `highest` enters a new block. A rejected frame changes nothing. |
-| **Errors** | `UNKNOWN_DRONE`: no key for that ID. `STORAGE_FAILED`: a new counter block could not be saved. In both cases nothing is sent and the error is logged | `MALFORMED`: not a valid frame. `NOT_PROTECTED`: plain MAVLink arrived on the link. `REPLAYED`: counter too old or already seen. `AUTH_FAILED`: tag check failed (altered frame or wrong key). `UNKNOWN_SENDER`: no key for that system ID. `STORAGE_FAILED`: the new restart floor could not be saved. Each is logged and nothing is forwarded. |
+| **Errors** | `UNKNOWN_DRONE`: no key for that ID. `REVOKED`: that drone's key was revoked. `STORAGE_FAILED`: a new counter block could not be saved. In each case nothing is sent and the error is logged | `MALFORMED`: not a valid frame. `NOT_PROTECTED`: plain MAVLink arrived on the link. `REVOKED`: the sender's key was revoked. `UNKNOWN_SENDER`: no key for that system ID. `REPLAYED`: counter too old or already seen. `AUTH_FAILED`: tag check failed (altered frame or wrong key). `STORAGE_FAILED`: the new restart floor could not be saved. Each is logged and nothing is forwarded. |
+| **At startup** | `STARTUP_REFUSED`: `COUNTER_FILE_MISSING`, `COUNTER_FILE_DAMAGED`, or `COUNTER_FILE_WRONG_KEY`. The proxy does not start, so it can neither send nor accept anything. | Same |
 
 **Successful example (F2).**
 
@@ -389,9 +398,9 @@ Drone 1 proxy               tag check fails -> REJECTED, AUTH_FAILED; counter no
 - **Key file and enrollment:** the key record format is R1 in Section 6.1; enrollment writes it on the ground before flight.
 - **Many rejections in a row:** the proxy keeps rejecting and logging; flight safety is left to the autopilot's own link-loss failsafe (Section 8.1).
 
-**Built as designed:** `protect` and `accept` in [secure_link.py](prototype/uavsec/secure_link.py) follow this contract, including the error names. Difference from the design: a failed counter-file write raises an error instead of returning `STORAGE_FAILED`, and it is not tested yet.
+**Implemented:** `protect` and `accept` in [secure_link.py](prototype/uavsec/secure_link.py) follow this contract, including every error name. The Assignment 5 difference is fixed: a failed counter-file write now gives `STORAGE_FAILED` and nothing is sent (observed in TS7).
 
-**Still open:** how many messages per second one proxy can handle; TS5 measured one command at a time (Section 10.4).
+**Still open:** the most messages per second one proxy can handle. The radio test carried about 90 messages per second without trouble, but the limit was not searched for.
 
 ---
 
@@ -409,7 +418,7 @@ Each proxy keeps a small amount of data. The GCS-side proxy keeps one key record
 | `key` | 32 random bytes, stored as hex | `9f3c…a1` (64 hex characters) | Generated once at enrollment |
 | `cipher` | text | `"chacha20poly1305"` | Provisional choice (Section 3.4) |
 | `enrolled_on` | date | `2026-11-28` | Set during enrollment (F1) |
-| `status` | text | `"active"` | `"revoked"` is planned for Semester II |
+| `status` | text | `"active"` | `"revoked"` after revocation; the key itself is then erased (implemented) |
 
 **R2. Send record** (one per peer, for messages this proxy sends)
 
@@ -440,6 +449,12 @@ Each proxy keeps a small amount of data. The GCS-side proxy keeps one key record
 
 The 12-byte nonce is not sent. Both sides rebuild it from the sender's system ID, component ID, and the counter.
 
+**R6. Key fingerprint** (one per peer, stored in `counters.json` next to its counters)
+
+| Field | Type | Sample value | Notes |
+| --- | --- | --- | --- |
+| `key_id` | 16 hex characters | `"3f9a0c1d2e4b5a69"` | First 64 bits of the SHA-256 of the key. Shows which key the saved counters belong to, without storing the key |
+
 **R5. Event log entry** (appended for every rejected frame, F5)
 
 | Field | Type | Sample value |
@@ -456,7 +471,8 @@ The 12-byte nonce is not sent. Both sides rebuild it from the sender's system ID
 
 | Record | Saved? | Where | When it is written |
 | --- | --- | --- | --- |
-| R1 Key | Yes | `keys.json`, readable only by the operator account | At enrollment |
+| R1 Key | Yes | `keys.json`, readable only by the operator account (file mode 600) | At enrollment, re-key, or revocation |
+| R6 Key fingerprint | Yes | `counters.json` | At enrollment and re-key, together with counters reset to 0 |
 | R2 `reserved_until` | Yes | `counters.json` | Before the first counter of a new block is used |
 | R3 `restart_floor` | Yes | `counters.json` | When `highest` moves into a new block |
 | R2 `next_counter`, R3 `highest` and `window` | No | Memory | Every frame |
@@ -464,7 +480,9 @@ The 12-byte nonce is not sent. Both sides rebuild it from the sender's system ID
 
 **Counter blocks.** Counters are reserved in blocks of 256 (block size `B = 256`), so the counter file is written once every 256 messages instead of every message. Every write goes to a temporary file that is flushed to disk and then renamed over the old file, so a crash leaves either the old or the new value, never a half-written one.
 
-**Built:** R2, R3, and R5 work as described, with `B = 256` and atomic writes. The saved `counters.json` from the restart test is in [evidence](prototype/evidence/state/ts3_saved/drone1/counters.json). R1 is not yet a file (Section 4.5).
+**Implemented:** R1 to R6 work as described, with `B = 256` and atomic writes. Examples from the last run: [keys.json](prototype/evidence/state/ts6/gcs/keys.json) (keys removed from the evidence, drone 3 revoked) and [counters.json](prototype/evidence/state/ts3_saved/drone1/counters.json).
+
+**Why counters may restart at 0 after a re-key.** A nonce must never repeat *under the same key* [9]. A new key starts a new sequence, and frames made with the old key fail the tag check, so old frames cannot be replayed (observed in TS3).
 
 ### 6.3 Rules
 
@@ -475,6 +493,7 @@ The 12-byte nonce is not sent. Both sides rebuild it from the sender's system ID
 | D3 | A counter is **never reused** with the same key, even after a restart (needed for ChaCha20-Poly1305 security [9]) | `next_counter` never passes `reserved_until`; after a restart, sending starts at `reserved_until + 1` |
 | D4 | A counter is **accepted at most once** per sender (protects C2) | The window marks each accepted counter; after a restart, nothing at or below `restart_floor` is accepted |
 | D5 | `restart_floor` is always at least as high as any counter ever accepted | It is set to the end of the block that `highest` is in, and saved before `highest` passes it |
+| D6 | A proxy **never starts from unknown counters** | `counters.json` is created only by enrollment and carries the key's fingerprint (R6); if it is missing, unreadable, or for another key, startup is refused (`STARTUP_REFUSED`) |
 
 ---
 
@@ -486,10 +505,23 @@ The 12-byte nonce is not sent. Both sides rebuild it from the sender's system ID
 constant B = 256            # counters per reserved block
 constant W = 64             # replay window size
 
+# ---------- enrollment (on the ground, before flight) ----------
+enroll(drone, replace = false):
+    if drone already active and not replace:  refuse         # rule D1
+    key = 32 secure random bytes                              # rule D2
+    on both sides: keys.json[peer] = key, status active
+                   counters.json[peer] = (key_id(key), reserved_until 0, restart_floor 0)
+
+revoke(drone):  keys.json[drone].status = revoked; erase the key
+
 # ---------- startup (both proxies) ----------
 on_start():
-    keys  = load("keys.json")
-    saved = load("counters.json")                  # missing file -> all zeros
+    keys  = load("keys.json")                      # active keys; revoked IDs kept as a list
+    saved = load("counters.json")
+    if saved is missing:                           refuse_start("COUNTER_FILE_MISSING")   # rule D6
+    if saved is unreadable:                        refuse_start("COUNTER_FILE_DAMAGED")
+    for each peer in keys:
+        if saved.key_id[peer] != key_id(keys[peer]): refuse_start("COUNTER_FILE_WRONG_KEY")
     for each peer in keys:
         send[peer].next_counter   = saved.reserved_until[peer] + 1
         send[peer].reserved_until = saved.reserved_until[peer]
@@ -501,6 +533,7 @@ on_start():
 
 # ---------- sending side ----------
 protect(peer, plain_frame):
+    if peer is revoked:             log(peer, "REVOKED");        return error
     if peer not in keys:            log(peer, "UNKNOWN_DRONE");  return error
     s = send[peer]
     c = s.next_counter
@@ -520,6 +553,7 @@ accept(frame):
     if not valid_mavlink_v2(frame):          return reject("MALFORMED")
     if not frame.header.flag PROTECTED:      return reject("NOT_PROTECTED")
     peer = frame.header.sysid;  c = frame.counter
+    if peer is revoked:                      return reject("REVOKED")
     if peer not in keys:                     return reject("UNKNOWN_SENDER")
     lock(recv[peer]):                        # check and record happen together
         r = recv[peer]
@@ -542,7 +576,7 @@ replay_ok(r, c):
 block_end(c):  return ceil(c / B) * B
 ```
 
-`reject(reason)` writes an event log entry (R5) and returns `REJECTED, reason` without changing any record.
+`reject(reason)` writes an event log entry (R5) and returns `REJECTED, reason` without changing any record. `refuse_start(reason)` writes `STARTUP_REFUSED reason` to the event log and stops the proxy; the operator recovers by re-enrolling (Section 11.3).
 
 ### 7.2 Normal sequence
 
@@ -613,7 +647,9 @@ sequenceDiagram
 
 Without the saved floor, the drone would accept the replay of 1042 after the restart (test T9 in Section 9.2). Without RESYNC, the drone would also reject the GCS's next real messages (1043 to 1280) until the GCS passed the floor.
 
-**Built:** the pseudocode is implemented in `SecureEndpoint` with one lock per endpoint. The restart sequence in 7.4 was run in TS3 (Section 10.4).
+**If the counter file is lost.** In Assignment 5 the drone started from zero and accepted the replay. Now it refuses to start. The operator enrolls a new key for that drone only; the GCS reloads it; the drone starts with fresh counters under the new key, and the recorded frame fails the tag check (TS3, file lost, in Section 10.4). The other drones keep working throughout.
+
+**Implemented:** the pseudocode is implemented in `SecureEndpoint` and `enrollment.py`, with one lock per endpoint. Both restart cases were observed in TS3 (Section 10.4).
 
 ### 7.5 Overlap and retries
 
@@ -634,6 +670,7 @@ Without the saved floor, the drone would accept the replay of 1042 after the res
 | S2 | **Drone proxy restarts** during a flight | `restart_floor` and `reserved_until` in `counters.json`; key file | A short gap in telemetry; old counters are rejected | On startup, counters resume above the saved values and RESYNC moves the GCS past the floor (Section 7.4) |
 | S3 | **Counter file cannot be written** (storage full or damaged) | Last good `counters.json` (atomic write) | Sender: `STORAGE_FAILED` and the frame is not sent. Receiver: the frame is rejected | The proxy stops sending protected frames rather than risk reusing a counter (D3). If commands stop, the autopilot's own link-loss failsafe (for example, return to launch) takes over |
 | S4 | **Link down for a long time**, then back | Nothing changes; no state depends on time | Telemetry stops; autopilot failsafe may trigger | Counters continue where they were; no new handshake is needed. Frames older than the window are rejected, which is correct |
+| S5 | **Counter file lost, damaged, or replaced by an old copy** | `keys.json`; nothing else can be trusted | The proxy does not start; `STARTUP_REFUSED` and the reason in `events.log`; commands to that drone are not acknowledged | Enroll a new key for that drone on the ground (`enroll.py --replace`), reload it at the GCS, start the proxy. Never copy an old `counters.json` back |
 
 The proxies never control the drone's flight. If protected messages stop for any reason, the autopilot falls back to its normal link-loss behavior, so the drone is never left uncontrolled.
 
@@ -643,13 +680,13 @@ The proxies never control the drone's flight. If protected messages stop for any
 | --- | --- | --- |
 | M1 | **An attacker records a valid command and replays it later**, including right after a drone restart | Rejected as `REPLAYED` by the window or the restart floor (D4, D5). Logged with the counter, so the operator can see repeated attempts |
 | M2 | **An attacker sends many forged frames** with high counters to fill the link or push the counter forward | Each fails authentication and changes nothing (Section 7.5). The log notes them. The radio capacity they use is not prevented; jamming is out of scope |
-| M3 | **An attacker takes the key from a captured drone** and uses it to command another drone | Rejected, because every drone has its own key (D2, test T6). Cutting off the captured drone's key is revocation, planned for Semester II |
+| M3 | **An attacker takes the key from a captured drone** and uses it to command another drone, or to pose as that drone | Rejected, because every drone has its own key (D2). The operator revokes the captured drone's key: the GCS then rejects its frames as `REVOKED` and stops sending to it, while the other drones keep working (TS6) |
 
-**Status:** S2 was demonstrated (TS3 in Section 10.4). S1, S3, S4 and M2 are not yet tested; M1 and M3 are covered by unit tests.
+**Status.** Observed in end-to-end tests: S2 and S5 (TS3), S3 (TS7), M1 (TS2, TS3), M2 (TS4), M3 (TS6). S1 is covered only as random loss in TS5 (lost commands counted as misses, no retry tested). S4 is not tested.
 
 ### 8.3 Scenario to demonstrate
 
-I will demonstrate **S2, a drone proxy restart**, in Assignment 5: run three simulated drones, restart Drone 1's proxy in the middle of a stream of commands, replay a command captured before the restart, and show that the replay is rejected, the next real command is accepted, and no counter is reused (test TS3 in Section 10).
+The demonstrated scenario is **S2, a drone proxy restart**, run with three simulated drones: Drone 1's proxy restarts in the middle of a stream of commands, a command captured before the restart is replayed, the replay is rejected, the next real command is accepted, and no counter is reused. Its harder form, **S5**, runs the same restart with the counter file deleted (TS3 in Section 10.4).
 
 ---
 
@@ -664,10 +701,11 @@ Each step adds one thing to a path that already runs from end to end.
 | 1 | Protect and check one command with a fixed test key, in a stand-alone program | | Done in the experiment |
 | 2 | Counter and 64-message replay window; event log of rejections | 1 | Done in the experiment |
 | 3 | Attack tests T1 to T9 on a simulated link | 2 | Done in the experiment (Section 9.2) |
-| 4 | Proxies pass plain MAVLink unchanged between a GCS and an autopilot | | Done with a test client and mock autopilot; real GCS software and SITL blocked |
-| 5 | Turn on protection in the proxies; key file (R1) and enrollment step | 2, 4 | Protection done; key file and enrollment incomplete |
-| 6 | Counter blocks saved to `counters.json` (R2, R3), RESYNC on startup | 5 | Done |
-| 7 | Three drones with separate keys through the link emulator; run TS1 to TS5 (Section 10) | 5, 6 | TS1, TS3, TS5 run with one drone; three drones next |
+| 4 | Proxies pass plain MAVLink unchanged between a GCS and an autopilot | | Done with a test client and mock autopilot; real GCS software and SITL **blocked** |
+| 5 | Turn on protection in the proxies; key file (R1) and enrollment step | 2, 4 | Done (v0.3) |
+| 6 | Counter blocks saved to `counters.json` (R2, R3), RESYNC on startup; refuse to start without a matching file | 5 | Done (v0.3) |
+| 7 | Three drones with separate keys through the link emulator; run TS1 to TS7 (Section 10) | 5, 6 | Done (v0.3) |
+| 8 | Replace the stand-ins with ArduPilot SITL and real GCS software | 4 | **Blocked**; first Semester II milestone (Section 11.5) |
 
 Steps 4 and 5 are the walking skeleton: one command goes from GCS software to an autopilot through both proxies. Step 6 is the part the correctness rule depends on after a restart.
 
@@ -700,7 +738,7 @@ I ran this for no protection (A), signing (B), and approach C with a strict coun
 
 **Decision.** The design uses a 64-message replay window, and both proxies save their counters before using them (Sections 3.4 and 5.2). Saving counters became a requirement of the key and counter store. They are now saved in blocks of 256 (Section 6.2).
 
-**Limits.** The link was simulated in software, not a radio; timing was not part of this test; and the restart was simulated by clearing the checker's memory. Step 7 repeats T9 with a real process restart.
+**Limits.** The link was simulated in software, not a radio; timing was not part of this test; and the restart was simulated by clearing the checker's memory. TS3 later repeated T9 by restarting the proxy from its saved files (Section 10.4).
 
 ### 9.3 Second check: bytes on the link (Q2)
 
@@ -711,7 +749,9 @@ Using the same test program and an assumed telemetry mix of 24 messages per seco
 | All autonomous | 46.9% | 63.1% | 71.9% |
 | One flown by hand | 54.9% | 75.6% | 86.8% |
 
-C meets Q2 when all drones fly autonomously but not when one is flown by hand, under the worst-case assumption that all drones share one channel. **Decision:** keep Q2 at 80% for now, and replace the assumed telemetry rates with measured ones in step 6. If Q2 still fails, I will test lower telemetry rates before changing the message format.
+C meets Q2 when all drones fly autonomously but not when one is flown by hand, under the worst-case assumption that all drones share one channel. **Decision:** keep Q2 at 80% for now. If Q2 still fails with measured rates, test lower telemetry rates before changing the message format.
+
+**Checked against the running code (Assignment 6).** I ran the same message mix through the real proxies on the emulated 57.6 kbit/s radio (TS5b). Link use was 54.9% without protection and 86.8% with it, the same as the table above. So the calculation and the prototype agree, and the frame sizes the calculation assumed are the ones the proxies actually send. What is still assumed is the telemetry mix itself, which must be replaced with ArduPilot's real rates in Semester II.
 
 ### 9.4 Working end-to-end path
 
@@ -742,128 +782,189 @@ flowchart LR
 
 It supports requirement **F2** (a command reaches the drone and is acknowledged) while keeping **C2** (no command acted on twice). Run instructions are in [prototype/README.md](prototype/README.md): `pip install -r requirements.txt`, then `python run_end_to_end.py`.
 
-**Code revision.** Prototype v0.2, code fingerprint `edab9f7699f1` (SHA-256 of each file in [prototype/evidence/manifest.txt](prototype/evidence/manifest.txt)).
+**Code revision.** Prototype v0.3, git commit `c2ed630` on branch `Gaju`. Code fingerprint `e41fde4c1312`: the first 12 characters of the SHA-256 of [prototype/evidence/manifest.txt](prototype/evidence/manifest.txt), which lists the SHA-256 of every code file.
 
-**CI check.** [.github/workflows/ci.yml](.github/workflows/ci.yml) installs the packages, runs the nine unit tests, and runs the quick end-to-end test on every push. Before committing, I ran the same steps on a clean copy: 9 of 9 unit tests passed and the end-to-end run ended with `REQUIRED TESTS: PASS`, exit code 0 ([prototype/evidence/ci_local_run.txt](prototype/evidence/ci_local_run.txt)). On GitHub, [Actions run #12](https://github.com/Gaju776/CSC-SeniorProjectI-Group2/actions/runs/47946265586) on commit `94a977c` passed with the same results (Section 12.1).
+**How to reproduce.**
+
+```text
+git clone https://github.com/Gaju776/CSC-SeniorProjectI-Group2.git
+cd CSC-SeniorProjectI-Group2 && git checkout c2ed630 && cd prototype
+pip install -r requirements.txt                  # Python 3.9 or newer
+python -m unittest discover -s tests -v          # 16 tests, under a second
+python run_end_to_end.py                         # about 2 minutes; --quick for about 1 minute
+```
+
+The run ends with `REQUIRED TESTS: PASS` and writes its evidence to `prototype/evidence/` (Section 10.4). Timing values change a little between runs and computers; test results and link-use percentages do not. Full instructions: [prototype/README.md](prototype/README.md).
+
+**CI check.** [.github/workflows/ci.yml](.github/workflows/ci.yml) installs the packages, runs the 16 unit tests, and runs the quick end-to-end tests on every push. Before pushing, I ran the same steps on a clean copy ([ci_local_run.txt](prototype/evidence/ci_local_run.txt)). On GitHub, **[Actions run #21](https://github.com/Gaju776/CSC-SeniorProjectI-Group2/actions/runs/49410845898) on commit `c2ed630` passed**: 16 of 16 unit tests OK, all seven required end-to-end tests PASS, exit code 0.
 
 ## 10 Testing and verification
 
 ### 10.1 Test specifications
 
-All tests below are **planned** for the simulator setup in step 7 of Section 9.1. The expected results are written before running them. Tests T4, T8, and T9 from the earlier experiment (Section 9.2) already ran on the stand-alone program and are noted where they apply.
+The expected results were written before the tests ran. Every test runs in `run_end_to_end.py` on the end-to-end path (Figure 7), with fresh random keys enrolled first. "Observed" links to Section 10.4.
 
 | ID | Checks | Setup and input | Expected result | Status |
 | --- | --- | --- | --- | --- |
-| TS1 | **Normal operation** (F1, F2, F3) | Drone 1 enrolled; GCS sends RETURN_TO_LAUNCH; drone streams telemetry for 60 s | Drone switches mode; GCS receives COMMAND_ACK accepted; 100% of telemetry values at the GCS match those logged by the autopilot; event log empty | **Command part run: PASS**; telemetry part planned |
-| TS2 | **Correctness rule C2** (no command acted on twice) | Capture the protected RETURN_TO_LAUNCH frame. (a) Resend it 30 s later. (b) Send two copies within 1 ms of each other. (c) Restart the GCS proxy, then resend it | (a) and (c): rejected as `REPLAYED`, autopilot receives nothing. (b): exactly one copy forwarded, the other rejected. Each rejection logged | Planned; (a) passed as T4 in the experiment |
-| TS3 | **Adverse scenario S2** (drone proxy restart) | Three drones; one command every 5 s; restart Drone 1's proxy after 30 s; replay a command captured before the restart; continue for 60 s | Replay rejected (`REPLAYED`); after RESYNC, the next real command is accepted; no counter value sent twice by any proxy (checked from a capture of all frames); Drones 2 and 3 unaffected | **Run: PASS** (Section 10.4) |
-| TS4 | **Altered and forged frames** (C1, M2) | Flip one bit in 100 captured frames; send 100 frames made with a wrong key and high counters | All 200 rejected (`AUTH_FAILED`); the next real command is still accepted, showing `highest` did not move | Planned; single cases passed as T2, T3 |
-| TS5 | **Cost compared with the baseline** (Q1, Q2) | Workload in Section 10.2, run once with protection and once without | Added command delay at most 50 ms at the 95th percentile (Q1); link use below 80% (Q2); results reported for both | **Delay part run without radio limits** (Section 10.4); link use planned |
+| TS1 | **Normal operation** (F1, F2, F3, C3) | Drone 1 enrolled; GCS sends RETURN_TO_LAUNCH; the autopilot then streams telemetry for 5 s (about 115 messages, 20 of them positions) | Drone switches mode; GCS receives the ACK; every position at the GCS matches the one the autopilot sent; neither the command nor the latitude can be found in the captured link bytes; no rejections | **Observed: PASS** |
+| TS2 | **No command acted on twice** (C2, F5) | Capture a protected command. (a) Resend it 2 s later. (b) Intercept a new command and deliver two copies at once. (c) Restart the GCS proxy, then resend the first one | (a) and (c) rejected as `REPLAYED`; (b) exactly one copy executed; the GCS reuses no counter after its restart; each rejection logged | **Observed: PASS** |
+| TS3 | **Drone proxy restart, S2** (C2, D3) | Three drones; 5 commands to each; restart drone 1's proxy from its files; replay a command recorded before the restart | Replay rejected; next real command acknowledged after RESYNC; drone 1 reuses no counter; drones 2 and 3 unaffected | **Observed: PASS** |
+| TS3, file lost | **Counter file lost, S5** (C2, D3, D6) | Same, but drone 1's `counters.json` is deleted before the restart | Proxy refuses to start (`STARTUP_REFUSED COUNTER_FILE_MISSING`); replay not executed; after re-enrolling drone 1, the old frame fails the tag check and the next command is acknowledged; drones 2 and 3 unaffected | **Observed: PASS**. The same test **failed** in Assignment 5, before the fix |
+| TS4 | **Altered and forged frames** (C1, M2) | 100 copies of a valid, not-yet-delivered frame with one bit changed in the encrypted part or tag; 100 frames made with a wrong key and very high counters | All 200 rejected as `AUTH_FAILED`; none executed; the next real command is still accepted, so `highest` did not move | **Observed: PASS** |
+| TS5 | **Cost against the baseline** (Q1, Q2) | (a) 1,000 commands, no radio limits. (b) Three drones on an emulated 57.6 kbit/s radio (Section 10.2) | Added delay at most 50 ms at the 95th percentile (Q1); link use below 80% (Q2) | **Observed.** Q1 met without radio limits, **not met** under radio stress; Q2 **not met** |
+| TS6 | **Per-drone keys and revocation** (F4, M3) | Three drones. Command to drone 2; deliver drone 2's frame to drone 1; revoke drone 3, then command it and let it send telemetry | Only drone 2 acts; drone 1 rejects drone 2's frame; GCS refuses to send to drone 3 and rejects its frames as `REVOKED`; drones 1 and 2 still work | **Observed: PASS** |
+| TS7 | **Counter file cannot be written, S3** | Make the GCS's counter-file write fail, send a command, then let writes succeed again | Nothing sent and `STORAGE_FAILED` logged while writes fail; next command works afterwards | **Observed: PASS** |
 
 ### 10.2 Baseline and measurement method
 
-- **Baseline:** the same setup with the proxies passing plain MAVLink unchanged (approach A). Every cost is reported as the difference from this baseline.
-- **Workload:** three simulated drones for 10 minutes; each sends its normal telemetry stream; one drone is flown by hand with manual control messages at 20 per second; the GCS sends one command every 5 seconds. Link emulator: 57.6 kbit/s, 10% loss.
-- **Delay (Q1), in milliseconds:** the GCS proxy logs the time each command enters it, and the drone proxy logs the time it forwards the command to the autopilot. Both run on the same computer, so they share one clock. Reported as median and 95th percentile; a command that never arrives counts as a miss.
-- **Link use (Q2), in percent:** the link emulator counts the bytes it carries each second and divides by its capacity (5,760 bytes per second at 57.6 kbit/s, counting 10 bits per byte on a serial link, as in Section 9.3). Reported as the average and the highest one-second value.
-- **Counter writes:** count of writes to `counters.json`, to check that block reservation keeps them to about one per 256 messages.
+- **Baseline:** the same path with the proxies passing plain MAVLink unchanged (approach A). Every cost is reported as the difference from this baseline, on the same computer, in the same run.
+- **TS5a, no radio limits:** the test client sends one COMMAND_LONG, waits for its ACK, and times the round trip with `time.perf_counter`; 1,000 commands per mode after one warm-up command. This isolates the cost of the proxies' encryption and checks.
+- **TS5b, emulated radio:** three drones share one 57.6 kbit/s channel (5,760 bytes per second, counting 10 bits per byte on a serial link). Each drone streams the assumed telemetry mix from Section 9.3 (24 messages per second); drone 3 is flown by hand (20 MANUAL_CONTROL messages per second); the GCS sends a heartbeat each second. Each mode is run twice for 20 s:
+  - **Q2 run:** telemetry and manual control only, no loss. The emulator counts the bytes it sends each second; link use is the average of the whole seconds.
+  - **Q1 run:** the same, plus a command to drone 1 every 0.25 s and 10% random loss. A lost frame still uses airtime. Delay is one way: from the client sending a command to the autopilot receiving it, on one clock. A lost command counts as a miss.
+- **Why the Q1 run is a stress case.** The planned workload was one command every 5 s. I sent one every 0.25 s to get 80 samples in 20 s, which adds about 7% of link use with protection. It is a worse case than planned.
 
 ### 10.3 Requirements and tests
 
-| Requirement | Records (Section 6) | Algorithm (Section 7) | Test |
-| --- | --- | --- | --- |
-| F1 Enroll a drone | R1, rule D1, D2 | `on_start` loads keys | TS1 |
-| F2 Command delivered | R2, R4 | `protect`, `accept`, normal sequence 7.2 | TS1 |
-| F3 Telemetry delivered | R2, R3 | same calls, opposite direction | TS1 |
-| F5 Rejections logged | R5 | `reject` | TS2, TS3, TS4 |
-| C1 No altered or forged command | R4 tag | `AEAD_decrypt` before `record` | TS4 |
-| C2 No command twice | R3, rules D4, D5 | `replay_ok`, lock, restart floor, 7.4 | TS2, TS3 |
-| C3 Content unreadable | R4 | `AEAD_encrypt` | T5 in Section 9.2; repeated in TS1 by capturing the link |
-| Q1 Added delay | | | TS5 |
-| Q2 Link use | R4 size | | TS5 |
+| Requirement | Records (Section 6) | Algorithm (Section 7) | Test | Status |
+| --- | --- | --- | --- | --- |
+| F1 Enroll a drone | R1, R6, rules D1, D2 | `enroll`, `on_start` | TS1 to TS7 (every test enrolls first); unit tests | **Supported** on the ground; enrollment over the air is out of scope |
+| F2 Command delivered | R2, R4 | `protect`, `accept`, normal sequence 7.2 | TS1 | **Supported** with the mock autopilot |
+| F3 Telemetry delivered | R2, R3 | same calls, opposite direction | TS1 | **Supported** for 20 positions; a 60 s run with real autopilot telemetry is still to do |
+| F4 Up to three drones | R1 per drone | router, per-drone keys | TS3, TS6 | **Supported** |
+| F5 Rejections logged | R5 | `reject`, `refuse_start` | TS2, TS3, TS4, TS6, TS7 | **Supported** |
+| C1 No altered or forged command | R4 tag | `AEAD_decrypt` before `record` | TS4, TS6 | **Supported** |
+| C2 No command twice | R3, rules D4, D5, D6 | `replay_ok`, lock, restart floor, startup check | TS2, TS3 (both forms) | **Supported**, including after a lost counter file |
+| C3 Content unreadable | R4 | `AEAD_encrypt` | TS1 (command and latitude not found in captured bytes) | **Supported** for those fields; no attempt with a full MAVLink decoder yet |
+| Q1 Added delay at most 50 ms (95th percentile) | | | TS5a, TS5b | **Not supported** on a busy shared radio (65 ms added); met without radio limits (0.18 ms) |
+| Q2 Link use below 80% | R4 size | | TS5b | **Not supported** with one drone flown by hand (86.8%); met with all drones autonomous by calculation (71.9%) |
+
+**Work needed for the unsupported requirements.** Q1 and Q2 need the same work: lower the load on the shared radio and measure again. The first options are lower telemetry rates for the drones that fly autonomously, or a separate channel for the hand-flown drone. Both must then be tested with ArduPilot SITL's real telemetry rates, not my assumed mix (Section 11.5, milestones M1 and M2).
 
 ### 10.4 Results
 
-All runs: prototype v0.2, one computer (Linux, x86-64, Python 3.13), everything on localhost, one drone. Raw evidence: [run_log.txt](prototype/evidence/run_log.txt), [e2e_results.json](prototype/evidence/e2e_results.json), and each proxy's files under [evidence/state/](prototype/evidence/state/).
+All runs: prototype v0.3, commit `c2ed630`, one computer (Linux, x86-64, Python 3.13), everything on localhost. Raw evidence: [run_log.txt](prototype/evidence/run_log.txt), [e2e_results.json](prototype/evidence/e2e_results.json), and each proxy's files under [evidence/state/](prototype/evidence/state/). Keys are removed from the saved `keys.json` files.
 
-**TS1 normal operation (F2, C3).**
+**Correctness tests.**
 
-| | |
-| --- | --- |
-| Setup | GCS proxy, link emulator, drone proxy, mock autopilot; fixed test key; no packet loss |
-| Input | Test client sends COMMAND_LONG RETURN_TO_LAUNCH to drone 1 |
-| Expected | ACK received; autopilot mode RTL; command fields not readable on the link; no rejections |
-| Observed | ACK received in 3.4 ms (first command, including setup); autopilot mode RTL; frame on the link 65 bytes against 45 plain; command fields not found in the captured bytes; no rejections |
-| Result | **PASS** |
+| Test | Expected | Observed | Result |
+| --- | --- | --- | --- |
+| TS1 normal | ACK, mode RTL, data matches, nothing readable | ACK in 3.3 ms (first command, including setup); mode RTL; 20 of 20 positions identical; 65-byte frame against 45 plain; command and latitude not found in captured bytes; no rejections | **PASS** |
+| TS2 replays | (a), (c) rejected; (b) one copy executed | (a) not executed; (b) executed once; (c) not executed; no GCS counter reused after its restart; 3 `REPLAYED` lines in the [drone log](prototype/evidence/state/ts2/drone1/events.log) | **PASS** |
+| TS3 restart, saved counters | Replay rejected; next command works; no reuse | Replay of counter 5 rejected; GCS moved to counter 258 after RESYNC; drone floor 512; no counter reused; drones 2 and 3 acknowledged | **PASS** |
+| TS3 restart, counter file lost | Refuse start; recover with a new key | `STARTUP_REFUSED COUNTER_FILE_MISSING`; replay not executed; after the new key, the old frame was rejected as `AUTH_FAILED` ([drone log](prototype/evidence/state/ts3_lost/drone1/events.log)); next command acknowledged; drones 2 and 3 acknowledged | **PASS** |
+| TS4 altered and forged | 200 rejected, `highest` unchanged | 0 executed; 200 `AUTH_FAILED`; next real command acknowledged | **PASS** |
+| TS6 per-drone keys, revocation | Only the right drone acts; revoked drone cut off | Command to drone 2 executed only by drone 2; drone 2's frame rejected by drone 1; GCS refused to send to drone 3 and rejected its frames as `REVOKED` ([GCS log](prototype/evidence/state/ts6/gcs/events.log)); drones 1 and 2 still acknowledged | **PASS** |
+| TS7 storage failure | Nothing sent; recovers | Command not sent, no counter used, `STORAGE_FAILED` logged ([GCS log](prototype/evidence/state/ts7/gcs/events.log)); next command acknowledged once writes worked | **PASS** |
 
-**TS3 drone proxy restart, adverse scenario S2 (C2).**
+**The Assignment 5 failure, before and after.** In Assignment 5, the same restart with the counter file deleted let the replayed command execute, and the drone reused counters 1 to 3 under the same key ([evidence at commit `94a977c`](https://github.com/Gaju776/CSC-SeniorProjectI-Group2/blob/94a977c/prototype/evidence/state/ts3_nofile/gcs/events.log)). With v0.3 the proxy refuses to start, and recovery uses a new key, so no counter is ever reused under one key.
 
-| | |
-| --- | --- |
-| Setup | Same path. Client sends 5 commands; the link emulator records the last one (counter 5). The drone proxy is stopped and started again from its saved files |
-| Input | The emulator replays the recorded frame to the drone; then the client sends one new command |
-| Expected | Replay rejected and not executed; new command acknowledged; no counter reused by either proxy |
-| Observed | Replay rejected as `REPLAYED` (drone [events.log](prototype/evidence/state/ts3_saved/drone1/events.log)); autopilot did not execute it; after RESYNC the GCS skipped from counter 6 to 257 and the new command was acknowledged; no counter reused; the drone's saved floor was 512 ([counters.json](prototype/evidence/state/ts3_saved/drone1/counters.json)) |
-| Result | **PASS** |
+**TS5a: cost of the proxies, no radio limits** ([benchmark.csv](prototype/evidence/benchmark.csv)).
 
-**Same test with the counter file deleted before the restart.** I ran this on purpose to see what happens without rule D4 and D5. **It failed:** the replayed command was executed by the autopilot, the restarted drone reused its counters 1, 2 and 3 with the same key (breaking rule D3), and the GCS proxy rejected those frames as `REPLAYED`, so the next real command was never acknowledged ([GCS events.log](prototype/evidence/state/ts3_nofile/gcs/events.log)). **Correction plan:** a missing or unreadable counter file must not be treated as zero. The proxy will refuse to start and log an error until the operator enrolls a new key (Section 11.3). This will be added and tested next.
-
-**TS5 benchmark against the baseline (Q1).**
-
-| | Baseline: plain MAVLink, proxies pass through | Protected | Added by protection |
+| | Baseline | Protected | Added by protection |
 | --- | --- | --- | --- |
 | Commands sent / acknowledged / timed out | 1,000 / 1,000 / 0 | 1,000 / 1,000 / 0 | |
-| Round trip, median | 0.211 ms | 0.340 ms | 0.129 ms |
-| Round trip, 95th percentile | 0.270 ms | 0.425 ms | 0.155 ms |
-| Round trip, slowest | 3.488 ms | 3.810 ms | |
+| Round trip, median | 0.220 ms | 0.312 ms | 0.092 ms |
+| Round trip, 95th percentile | 0.274 ms | 0.454 ms | 0.180 ms |
 | Bytes on the link per command and ACK | 60 | 100 | 40 |
 
-- **Method:** the test client sends one COMMAND_LONG, waits for its COMMAND_ACK, and records the time between them with `time.perf_counter`; 1,000 commands per mode after one warm-up command; same computer, same code, only protection switched on or off. Raw times: [benchmark.csv](prototype/evidence/benchmark.csv).
-- **What it shows:** on this computer the proxies' encryption and checks add about 0.13 ms per round trip, far below the 50 ms target in Q1.
-- **What it does not show:** the link emulator adds no radio delay or bandwidth limit here, so the 3.5 ms of extra airtime per command on a 57.6 kbit/s radio (Section 3.2) is not included; nor is a flight controller's slower processor. The CI run repeated it with 100 commands and got 0.129 ms median, 0.306 ms 95th percentile, so the slowest values vary between runs.
-- **Unsuccessful outcomes:** none in this run (0 timeouts out of 2,000).
+**TS5b: three drones on one emulated 57.6 kbit/s radio, one flown by hand** ([radio_load.csv](prototype/evidence/radio_load.csv)).
+
+| | Baseline | Protected | Target | Result |
+| --- | --- | --- | --- | --- |
+| Q2 run: link use (average) | 54.9% | **86.8%** | below 80% | **Not met** |
+| Same, calculated in Section 9.3 | 54.9% | 86.8% | | Calculation confirmed |
+| Q1 run: link use (average) | 58.9% | 93.4% | | |
+| Q1 run: commands arrived | 67 of 80 | 70 of 80 | | 10% loss on each frame |
+| Q1 run: one-way delay, median | 9.0 ms | 40.8 ms | | |
+| Q1 run: one-way delay, 95th percentile | 19.5 ms | 84.3 ms | added at most 50 ms | **Not met: 64.8 ms added** |
+
+**What the results mean.**
+
+- **Encryption itself is cheap.** Without radio limits it adds about 0.1 ms, which is small next to the 50 ms target.
+- **The radio is the problem.** Protection adds 32 bytes to every frame. With three drones and one flown by hand, that takes the shared radio from 55% to 87% busy. On a link that busy, frames wait in line, so the added delay jumps to about 65 ms at the 95th percentile.
+- **The calculation was right.** The measured link use matches Section 9.3 exactly, which answers the open question of whether my bandwidth numbers match what the code really sends.
+
+**What the results do not show.** The radio is emulated: it models only bandwidth, loss, and queueing, not interference or a real radio's timing. The telemetry rates are my assumed mix, not ArduPilot's. Everything ran on one fast computer, not a flight controller. The Q1 run used a heavier command rate than planned (Section 10.2), and timing values change a little between runs: the quick CI run measured 60.8 ms added for the same case.
 
 ## 11 Operation, maintenance, and future work
 
 ### 11.1 Main risks
 
-| Risk | Effect | What I will do |
+| Risk | Effect | Response |
 | --- | --- | --- |
-| Bandwidth on a shared slow radio (Q2) | Three drones with one flown by hand may pass 80% (Section 9.3) | Measure real telemetry rates in TS5; if needed, lower telemetry rates before changing the frame format |
-| Counter file damaged or not written | Proxy stops sending (S3) | Atomic writes; test by making the file read-only during a run |
-| Mistakes in my own message format | A weakness the tests do not find | Keep all cryptography in the `cryptography` library; follow the nonce rule in RFC 8439 [9]; ask for a review of Sections 6 and 7 |
-| Setting up the autopilot simulator takes longer than planned | Steps 4 to 7 slip | Start with one drone; the stand-alone program can still run all tests on the simulated link |
+| A shared slow radio is too full (Q2) | Observed: 86.8% link use with one drone flown by hand, and 65 ms added delay under stress (Section 10.4) | Semester II milestone M2: lower autonomous telemetry rates or give the hand-flown drone its own channel, then measure again |
+| The stand-ins behave differently from ArduPilot and real GCS software | Results may change once the real software is connected | Milestone M1 connects ArduPilot SITL first, before any new feature |
+| Counter file lost or damaged | Implemented response: the proxy refuses to start; that drone is re-keyed on the ground (S5) | Keep it tested in CI (TS3, file lost) |
+| Mistakes in my own message format | A weakness the tests do not find | All cryptography comes from the `cryptography` library; nonce rule from RFC 8439 [9]; ask for an outside review of Sections 6 and 7 |
+| A drone is captured with its key | Its key can be used to read and fake that drone's traffic | Revocation is implemented (TS6); other drones are not affected, because every drone has its own key |
 
 ### 11.2 Maintenance considerations
 
-- **Keys:** `keys.json` must be readable only by the operator. Changing and revoking keys is planned for Semester II, so a lost drone's key stays valid until then.
-- **Message format changes:** the frame has no version field. Any future change must use a new header flag value so old and new proxies can tell frames apart.
-- **Library updates:** the `cryptography` package must be kept up to date for security fixes.
-- **Log size:** `events.log` grows with every rejection and needs to be rotated, especially if an attacker sends many forged frames (M2).
-- **MAVLink changes:** the proxy treats the payload as opaque bytes, so new MAVLink messages need no change to the proxy.
+- **Keys:** `keys.json` is created with file mode 600 and must stay readable only by the operator account. Keys never go into the repository; the evidence copies have them removed.
+- **Message format changes:** the frame has no version field. Any change must use a new header flag value, so old and new proxies can tell frames apart (see the change in 11.4).
+- **Library updates:** keep the `cryptography` package up to date for security fixes, and run CI after every update.
+- **Log size:** `events.log` grows with every rejection and needs rotating, especially under forged traffic (M2): TS4 wrote 200 lines in under a second.
+- **MAVLink changes:** the proxy treats the payload as opaque bytes, so new MAVLink messages need no proxy change. Routing reads only COMMAND_LONG and MANUAL_CONTROL target fields; other messages from the GCS, such as its heartbeat, go to every enrolled drone, each copy under that drone's own key. Messages aimed at one drone in other ways would need a routing change.
 
-### 11.3 Startup and recovery (draft)
+### 11.3 Startup, diagnosis, and recovery
+
+These steps match prototype v0.3. File names are per proxy state folder (`gcs/`, `drone1/`, and so on).
 
 **Startup.**
 
 1. Install Python 3.9 or newer, then run `pip install -r requirements.txt` in the `prototype` folder.
-2. Make sure each proxy's state folder holds its key and, after the first run, its `counters.json`. Do not copy `counters.json` from one machine to another.
-3. Start the drone-side proxy first, then the GCS-side proxy. Each sends RESYNC when it starts.
-4. Send one command and check that it is acknowledged and that `events.log` has no new lines.
+2. On the ground, enroll each drone once: `python enroll.py --gcs state/gcs --drone state/drone1 --id 1`. This writes `keys.json` and `counters.json` on both sides.
+3. Start the drone-side proxies first, then the GCS-side proxy. Each one checks its files and then sends RESYNC.
+4. Send one command and check that it is acknowledged and that no new line appears in either `events.log`.
 
-**Recovery.**
+**Diagnosis.** The first place to look is always `events.log`. Each line has the time, the peer, the counter, and a reason.
 
-| Symptom | Likely cause | What to do |
+| What you see | Likely cause | What to do |
 | --- | --- | --- |
-| Commands not acknowledged after a restart | The other side did not receive RESYNC | Restart the proxy that restarted last; RESYNC is sent again |
-| Many `REPLAYED` lines in `events.log` | A replay attempt, or a counter file restored from an old copy | Never restore `counters.json` from a backup. If it was lost or damaged, enroll a new key for that drone (planned to be enforced; see TS3 correction plan) |
-| Many `AUTH_FAILED` lines | Wrong key, or forged frames (M2) | Check that both sides were enrolled with the same key; if they were, treat it as an attack and report it |
-| Proxy stops with a write error | Storage full or damaged (S3) | Free space or replace the storage; the autopilot's link-loss failsafe covers the drone meanwhile |
+| Proxy exits; `STARTUP_REFUSED COUNTER_FILE_MISSING`, `_DAMAGED`, or `_WRONG_KEY` | Counter file lost, corrupted, or copied from another machine or an old backup (S5) | Re-key that drone: `enroll.py ... --id N --replace`, reload or restart the GCS proxy, start the drone proxy. Never copy an old `counters.json` back |
+| Commands not acknowledged after a restart, no new log lines | The other side missed RESYNC | Restart the proxy that restarted last; it sends RESYNC again |
+| Occasional `REPLAYED` lines | Radio duplicates, or a replay attempt | No action unless they repeat; a steady stream suggests an attacker recording and resending |
+| Many `AUTH_FAILED` lines | Wrong key on one side, or forged frames (M2) | Check that both sides were enrolled together (the `key_id` values in `counters.json` match); if they do, treat it as an attack and report it |
+| `REVOKED` lines | A revoked drone is still transmitting | Expected after revocation; if it was revoked by mistake, enroll it again |
+| `STORAGE_FAILED` | Storage full or damaged (S3) | Free space or replace the storage; nothing is sent until it can be saved, and the autopilot's link-loss failsafe covers the drone meanwhile |
 
-### 11.4 Future work
+**What stays saved.** Keys (`keys.json`), the counter reservations and restart floors (`counters.json`), and the log. Counters in memory and the replay window are lost on a restart, which is safe because startup resumes above the saved values.
 
-*Work to come (Assignments 5 and 6).* Startup and diagnosis steps for operators, and Semester II milestones: key changes, revocation, recovery, and tests with 5 to 10 drones.
+### 11.4 One likely future change: changing keys during a flight
 
+**Why it is likely.** Today a key changes only on the ground. A long mission, or a suspicion that a key leaked, would need a key change over the air. This is the first Semester II feature after the radio problem.
+
+**Proposed design.** Each key gets a number, its epoch. The GCS sends a protected `REKEY` message with the new key, encrypted under the current key; the drone answers `REKEY_ACK`; both switch, and keep the old key for a short time for frames already on the way.
+
+| Part affected | Effect |
+| --- | --- |
+| **Components** | New rotation step in the GCS proxy (starts and retries REKEY, decides when to drop the old key). The drone proxy accepts REKEY. Enrollment stays for first keys and recovery |
+| **Interfaces** | Two new internal messages, `REKEY` and `REKEY_ACK`, like RESYNC. `protect` takes the epoch from the key table; `accept` picks the key from the frame's epoch. New error `UNKNOWN_EPOCH` |
+| **Data** | R1 gets `epoch` and an `old_key` with an expiry time. `counters.json` keeps counters and `key_id` per (peer, epoch). R4, the frame, gets a 1-byte epoch: 33 bytes added instead of 32, so Q2 rises from 86.8% to about 88% in the hand-flown case. This is also the version field the format lacks (11.2) |
+| **Tests** | New: rotation in the middle of a command stream; REKEY or REKEY_ACK lost (10% loss); a restart during rotation; a replay from the old epoch after the switch; a captured old key after rotation. TS1 to TS7 must still pass, with epoch 0 |
+
+**Risk.** A rotation that half-finishes could leave the two sides with different keys. The design must keep the old key until the drone confirms, and must have a test for a restart at each step.
+
+### 11.5 Semester II milestones
+
+| # | Milestone | Depends on | Completion criterion |
+| --- | --- | --- | --- |
+| M1 | Replace the mock autopilot and test client with ArduPilot SITL and real GCS software | Installing SITL (blocked this semester) | TS1 to TS7 pass with SITL and one real GCS program; telemetry rates measured from SITL |
+| M2 | Bring Q1 and Q2 back within target on a shared radio | M1 (real telemetry rates) | Three drones, one flown by hand: link use below 80% and at most 50 ms added at the 95th percentile, with the planned command rate and 10% loss |
+| M3 | Change keys during a flight (Section 11.4) | M1 | The rotation tests in 11.4 pass; no frame accepted under a dropped key; no counter reused in any epoch |
+| M4 | Scale to 5 and 10 drones | M2 | Link use and delay reported for 5 and 10 drones against the baseline, with the channel layout that M2 chose |
+| M5 | Recovery after a lost link or drone, and revocation during a flight | M3 | Revoking one drone mid-flight does not interrupt the others; link-down and link-back tests (S4) pass |
+| M6 (stretch) | Hand a drone from one GCS to another | M3, M5 | The drone is accepted by the new GCS and rejected by the old one, with no gap longer than the autopilot's failsafe time |
+
+### 11.6 Risks and responsible design
+
+- **Safety first, security second.** The proxy never controls the flight. When protected messages stop, for any reason, the autopilot's own link-loss failsafe takes over. Any Semester II change must keep this.
+- **Honest claims.** This is a simulation on one computer with stand-in software. It is not a product and not ready for real flights. Results on a real radio and a flight controller may differ, and the document says so wherever a number appears.
+- **Privacy.** Encrypting telemetry protects the operator's location and the people and places a mission covers. The event log stores only IDs, counters, and reasons, never message content.
+- **Key handling.** Keys are created with the operating system's secure random source, stored with owner-only access, erased on revocation, and never committed. Test keys are random per run.
+- **Dual use.** The work protects civilian drone teams from interference. It does not include ways to attack drones beyond the replay and forgery tests needed to check the design, and military systems remain out of scope (Section 1.6).
+- **Availability trade-off.** Refusing to start after a lost counter file means one drone can be out of contact until it is re-keyed. I accepted this because the other choice, starting from zero, was shown to let an old command through (Section 10.4).
 
 ---
 
@@ -883,6 +984,10 @@ All runs: prototype v0.2, one computer (Linux, x86-64, Python 3.13), everything 
 | November 30, 2026 | Resolved the Section 5.2 open items: counter blocks, RESYNC after restart, key record format, new `STORAGE_FAILED` and `UNKNOWN_SENDER` errors. | The data design answered questions left open in Assignment 3. |
 | December 7, 2026 | Built the end-to-end path (prototype v0.2) with tests, CI workflow, and evidence; added Sections 4.5, 9.4, 10.4, 11.3; marked built, simulated, incomplete, and blocked parts in Sections 4 to 9. | Assignment 5. |
 | December 7, 2026 | CI: [GitHub Actions run #12](https://github.com/Gaju776/CSC-SeniorProjectI-Group2/actions/runs/47946265586) of `.github/workflows/ci.yml` on commit `94a977c` **passed**: 9 of 9 unit tests OK; quick end-to-end run `REQUIRED TESTS: PASS` (TS1 PASS, TS3 with saved counters PASS, TS3 without the counter file FAIL as expected); 0.064 ms median added by protection on the CI machine. | Record of the CI check. |
+| December 14, 2026 | Prototype v0.3 (commit `c2ed630`): counter file created at enrollment and tied to its key; proxy refuses to start without a matching file; enrollment, re-key, and revoke; `STORAGE_FAILED` returned instead of raised; three drones on the path; link emulator with a shared 57.6 kbit/s limit; tests TS2, TS4, TS6, TS7 added and TS3 run in both forms; 16 unit tests. | Assignment 6: fix the most important prototype problem from Assignment 5, and test the remaining planned tests. |
+| December 14, 2026 | First measurement on an emulated radio: Q2 not met (86.8%), Q1 not met under stress (64.8 ms added); calculation in Section 9.3 confirmed. Updated Sections 2.3, 3.3, 9.3, 10, 11.1. | Report actual results, including the unsuccessful ones. |
+| December 14, 2026 | Added status labels; R6 and rule D6; scenario S5; enrollment and startup checks in the pseudocode; Section 10.3 with status and remaining work; completed Section 11 (diagnosis, one future change, Semester II milestones, responsible design); removed the leftover placeholder in 11.4. | Assignment 6: complete and reconcile all twelve sections. |
+| December 14, 2026 | CI: [GitHub Actions run #21](https://github.com/Gaju776/CSC-SeniorProjectI-Group2/actions/runs/49410845898) on commit `c2ed630` **passed**: 16 of 16 unit tests OK; all seven required end-to-end tests PASS; quick radio run 86.8% link use with protection, 60.8 ms added at the 95th percentile. | Record of the CI check. |
 
 ### 12.2 Response to feedback
 
@@ -893,15 +998,25 @@ All runs: prototype v0.2, one computer (Linux, x86-64, Python 3.13), everything 
 | Compare existing approaches before selecting one | Four approaches compared against the same requirements, then a selection backed by measured results | Sections 3.2 to 3.5 | Done |
 | Measure bandwidth, latency, packet loss, and processing as the fleet grows | Bytes and link time per message, link use for three drones, behavior at 10% loss | Sections 3.2, 9.2, 9.3 | Partly done: processing on real hardware and measured telemetry rates are still open |
 | Cover both autonomous and manually piloted operation | Q1 targets manual control; bandwidth checked for all-autonomous and one-hand-flown cases | Sections 2.3, 9.3 | Done |
-| Check behavior when a link drops, a drone reboots, or keys change | Tested loss, late packets, and restart; designed counter blocks and RESYNC; analyzed link loss, restart, and storage failure as adverse scenarios | Sections 6.2, 7.4, 8.1, 9.2 | Key changes are still unresolved and planned for Semester II |
+| Check behavior when a link drops, a drone reboots, or keys change | Restart tested end to end, including a lost counter file; storage failure tested; re-key and revoke on the ground built and tested | Sections 6, 7.4, 8.1, 10.4 | **Partly done.** Key changes during flight **deferred** to Semester II (11.4, M3); link down and back (S4) not tested |
 
-**New feedback since Assignment 4:** none. The rows above are the feedback still being addressed.
+**Feedback on the prototype and its report, and what changed.**
 
-**Unresolved items.** The latency target for manual piloting (open question), Q2 under a shared channel (Sections 9.3 and 11.1), radio delay in the benchmark, a missing counter file treated as zero (TS3 correction plan), ArduPilot SITL and real GCS software (blocked), and key changes and revocation (Semester II).
+| Feedback received | What I changed | Where | Status |
+| --- | --- | --- | --- |
+| Strengthen nonce management, replay protection, and frame validation | A proxy can no longer start from unknown counters (rule D6); 100 altered and 100 forged frames tested; frames with a wrong length now rejected as `MALFORMED` | Sections 6.3, 7.1, 10.4 (TS3, TS4) | Done |
+| Develop key provisioning, per-drone keys, rotation, revocation, and recovery after restarts or a compromised drone | Enrollment with per-drone random keys; re-key; revocation; recovery from a lost counter file by re-keying | Sections 6.1, 6.2, 7.1, 8.1 (S5, M3), 11.3 | **Partly done:** all on the ground. Rotation during flight **deferred** (11.4, M3) |
+| Integrate the proxies with a GCS environment and an autopilot simulator | Not done: ArduPilot SITL is still not running on my laptop | Section 4.5, 9.1 step 8 | **Deferred** to Semester II as M1, the first milestone, because every later result depends on it |
+| Test under realistic conditions: bandwidth limits, latency, jitter, packet loss, several drones | Three drones on an emulated 57.6 kbit/s radio with 10% loss; delay and link use measured | Section 10.2, 10.4 (TS5b) | **Partly done:** jitter and real radio timing not modeled |
+| Reconcile the reported bandwidth results with the outputs of the submitted scripts | Ran the same message mix through the real proxies; measured 54.9% and 86.8%, the same as the script's results | Section 9.3, 10.4 | Done |
+| Show rejection of unauthorized and replayed commands, telemetry confidentiality, and recovery after interruptions or restarts | TS1 (telemetry not readable), TS2, TS3 both forms, TS4, TS6, TS7 | Section 10.4 | Done in simulation |
+| Support the final design with measurable, reproducible results | Commit, code fingerprint, reproduction steps, CI run, and evidence files | Section 9.4 | Done |
+
+**Unresolved items.** Q1 and Q2 on a busy shared radio (not met, M2); the published basis for the 50 ms limit (open question); ArduPilot SITL and real GCS software (blocked, M1); key changes during flight (deferred, M3); link down and back (S4, not tested); jitter and real radio timing (not modeled).
 
 ### 12.3 Assistance disclosure
 
-I used Claude, an AI assistant, to help find sources, organize sections, edit wording, draw the figures and diagrams, check the pseudocode, and write the test program and the prototype code in Sections 9 and 10. I ran the tests myself. I ran the test program, checked its results against the tables in this document, checked the cited sources, and can explain every part of this design.
+I used Claude, an AI assistant, to help find sources, organize sections, edit wording, draw the figures and diagrams, check the pseudocode, and write the test program and the prototype code in Sections 9 and 10, including the v0.3 changes and the radio emulation. I ran the tests myself. I ran the test program, checked its results against the tables in this document, checked the cited sources, and can explain every part of this design.
 
 ### 12.4 References
 
