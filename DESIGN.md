@@ -4,11 +4,11 @@ Mohammed Miad · CSC 59866 · Problem A09 · Assignment 6
 
 ## Progress note
 
-This week I built the smallest working path: a Python and SQLite version of the pipeline that collects, cleans, extracts, indexes, and searches documents while recording provenance under each output identity. Airflow and the model are simulated with labeled stand-ins, and the fixture is synthetic. The normal test (T1), the crash-after-50 test (T2), the timeout test (T3), and the feasibility check all passed, and CI runs them on every push. The benchmark did not meet Q1: per-output records added a median 277.7% over the baseline, because the stand-in model takes almost no time. I learned that Q1 only means something with a real model in the loop. The main unresolved issue is connecting the real Airflow DAG and model. Next I will rerun the benchmark with a real model.
+This week I finished the design. I added diagnosis steps, one likely future change (replacing the stub with a real model) and its effects, Semester II milestones with dependencies and completion criteria, and a responsible-design review to Section 11. I added a requirement-to-evidence table to Section 10, and reconciled the earlier sections with what was built. The working path, tests, CI run, and benchmark from Assignment 5 still stand: T1, T2, T3, and the feasibility check passed on commit `a0b44ec`, and Q1 was not met (277.7%) because the stub model takes almost no time. F2, F3, F4, and C1 are supported by evidence; F1, F5, and C2 are partly supported; Q1 cannot be fairly judged until a real model is connected. The first Semester II step is to run T4 and T5, then connect the real Airflow DAG and model.
 
 **Open question.** If a pending record is never finished by any retry, should it stay pending forever or be marked abandoned after a time limit?
 
-**Feedback**  Assignment 5 has not been graded yet, so there is no new instructor feedback this week. Responses to the Assignment 1 and 2 feedback are listed in Section 12, along with the items still unresolved.
+**Feedback**  **Feedback.** Assignments 4 and  5 have not been graded yet, so there is no instructor feedback for those assignments. Responses to the Assignment 1, 2, and 3 feedback are listed in Section 12, along with the items still unresolved.
 
 ## Contents
 
@@ -831,20 +831,20 @@ This table connects each requirement to the design behind it, the test that chec
 - **Diagnosing a failed run:** Airflow's task log shows which identities failed and why, and the provenance store shows each identity's status and attempt count.
 - **Versions to record:** Airflow, the Common AI provider, Python, SQLite, and the model, since a change to any of them can change results.
 
-### 11.3 Startup (draft)
+### 11.3 Startup
 
 1. Install Python 3.11 or later. Nothing else is needed for the current prototype.
 2. From the project folder, run `python tests/run_tests.py`.
 3. Check the final line ("N passed, 0 failed") and the files in `evidence/`.
 
-### 11.4 Recovery (draft)
+### 11.4 Recovery
 
 - **A step crashed partway:** run it again. Identities already complete are skipped, so the retry finishes the rest without duplicates (shown in T2).
 - **A model call timed out:** run the extract step again. Pending identities are retried, up to 3 attempts in total (shown in T3).
 - **An identity is marked failed:** it stays failed. To redo it, change the prompt or model version, which creates a new identity rather than editing the failed one.
 - **The provenance file is corrupted or deleted:** there is no backup in the prototype; rerun from the fixture into an empty store. This is an excluded condition (Section 8.4).
 
-- ### 11.5 Diagnosis
+### 11.5 Diagnosis
 
 When a run or test does not end as expected, check these in order. Each step says where to look and what the answer means.
 
@@ -889,7 +889,7 @@ The most likely next change is replacing `stub_model()` with a real language mod
 
 | Area | What changes | What stays the same |
 |---|---|---|
-| **Components** | `stub_model()` is replaced by a call through the Common AI provider. The model service becomes a real outside participant (Section 4.1). The real Airflow DAG is needed to use the provider, so this change depends on milestone 1 in Section 11.7 | Collect, clean, index, search, and the provenance store are unchanged |
+| **Components** | `stub_model()` is replaced by a call through the Common AI provider. The model service becomes a real outside participant (Section 4.1). The real Airflow DAG is needed to use the provider, so this change depends on milestone 2 in Section 11.7 | Collect, clean, index, search, and the provenance store are unchanged |
 | **Interfaces** | The call gains a real 60-second timeout (Section 7.1), and the 10- and 20-second waits between attempts are turned back on. A real model can now produce the "invalid output" outcome (A3), such as a date written as "next spring," which the stub never does | The `extract_fields()` contract and its outcomes in Section 5.2 are unchanged. The `valid()` type check stays as the gate between the model and the store |
 | **Data** | The `model` field holds a real model name and version, such as an Ollama tag, instead of `model-a`. `PROMPT_TEXT` holds the real prompt, and its hash is stored as before. Every existing stub output keeps its identity and stays in the store as history (C2) | No new tables or fields are needed. A new model name creates new identities, so nothing already stored is edited (R9) |
 | **Tests** | T1 and the benchmark switch to the real model and record its name, version, and machine. Q1 is measured again under its real condition. A new test covers A3 with a malformed model answer. T3 keeps a forced timeout, since a real timeout cannot be triggered on demand | T2 does not touch the model and is unchanged. The 9.2 check is unchanged. Tests that need repeatable output can keep using the stub, labeled as such |
@@ -954,10 +954,11 @@ The technical risks are in Section 11.1. This section covers how the system coul
 | 11/30/2026 | Wrote Section 6 (records, relationships, ownership, rules), Section 7 (pseudocode and sequences), Section 8 (failures and misuse), and Section 10 (test plan and baseline); refined Section 9 with dependencies; drafted Section 11; added Figures 3 to 5 | Assignment 4 |
 | 12/07/2026 | Built the smallest working path (`src/`, `tests/`), README, and CI workflow; ran T1, T2, T3, and the 9.2 feasibility check (all passed) and the Q1 benchmark (target not met); filled in Sections 9.2, 9.3, 10, 11.3, and 11.4 | Assignment 5 |
 | 12/07/2026 | Added the identity definition to Section 2, the staff task to 1.2, and the synthetic-results note to 1.6; removed a duplicate 1.8 heading | Consistency with the Section 12 feedback table |
+| 12/14/2026 | Added Sections 10.4 (requirement-to-evidence traceability), 11.5 (diagnosis), 11.6 (likely future change), 11.7 (Semester II milestones), and 11.8 (risks and responsible design); updated status labels and stale lines in Sections 1 to 9; T4 and T5 deferred to Semester II milestone 1 | Assignment 6 |
 
 ### Response to feedback
 
-Assignments 3 and 4 have not been graded yet, so there is no new instructor feedback this week. The table below shows the responses to Assignment 1 and 2 feedback.
+Assignments 4 and 5 have not been graded yet, so there is no instructor feedback this week for those assignments. The table below shows the responses to Assignment 1, 2, and 3 feedback.
 
 | Feedback | What changed | Where | Status |
 |---|---|---|---|
