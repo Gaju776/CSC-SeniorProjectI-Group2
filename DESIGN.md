@@ -1014,11 +1014,8 @@ These steps match prototype v0.3. File names are per proxy state folder (`gcs/`,
 
 **Unresolved items.** Q1 and Q2 on a busy shared radio (not met, M2); the published basis for the 50 ms limit (open question); ArduPilot SITL and real GCS software (blocked, M1); key changes during flight (deferred, M3); link down and back (S4, not tested); jitter and real radio timing (not modeled).
 
-### 12.3 Assistance disclosure
 
-I used Claude, an AI assistant, to help find sources, organize sections, edit wording, draw the figures and diagrams, check the pseudocode, and write the test program and the prototype code in Sections 9 and 10, including the v0.3 changes and the radio emulation. I ran the tests myself. I ran the test program, checked its results against the tables in this document, checked the cited sources, and can explain every part of this design.
-
-### 12.4 References
+### 12.3 References
 
 **Starting source.** The MAVLink message signing guide [3] shows what existing protection does and what it leaves open. It authenticates messages with one shared key, but it does not encrypt them and does not define how keys reach the drone.
 
