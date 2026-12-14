@@ -374,13 +374,39 @@ Assignment 1 feedback asked for the minimum fields a record must hold. Section 6
 
 ### 5.4 Examples
 
-**Success.** Input: D17, revision rev-1001, cleaned text `D17/rev-1001/clean-0.3`, model-a, prompt extract-v1. The model returns a topic, one date, and one organization, all passing the type check. Result: a new record `D17/rev-1001/clean-0.3/model-a/extract-v1`, marked complete, holding those fields.
+**Response shape.** The extraction step returns exactly three fields:
+
+| Field | Type | Format check |
+|---|---|---|
+| `topic` | string | Non-empty text |
+| `effective_dates` | list of strings | Each one matches `YYYY-MM-DD` |
+| `organizations` | list of strings | Each one is non-empty text |
+
+**Success (observed in T1).** Input: D1, revision rev-1001, cleaned text `D1/rev-1001/clean-0.3`, model-a, prompt extract-v1. The source text is: "Reporting requirements for program 1. The rule takes effect on 2025-07-01 and is administered by Agency B." The stub model returned:
+
+```json
+{
+  "topic": "Reporting requirements for program 1",
+  "effective_dates": ["2025-07-01"],
+  "organizations": ["Agency B"]
+}
+```
+
+It passed the format check and was saved as `D1/rev-1001/clean-0.3/model-a/extract-v1`, marked complete ([evidence/t1_result.json](evidence/t1_result.json)).
+
+**Two separate checks.** The *format check* (implemented as `valid()`) asks whether each field has the right type and shape. The *source-support check* (proposed, not yet implemented) asks whether each returned date and organization actually appears in the source text. A value can pass the first check and fail the second: `"2026-01-01"` is a valid date, but it is not supported if the source never mentions it. Only the format check is enforced today. The source-support check is planned with the real model (Section 11.7, milestone 4), because the stub only returns values copied from the text.
 
 **Repeated call.** The same input arrives again, as it would on a retry. The identity is already complete, so the outcome is "already complete," the model is not called, and there is still exactly one record.
 
-**Timeout and retry.** The mixed-version case in Section 2.3: D7 version 2 with M2 times out and stays pending, the retry completes the same identity, and the M1 output for D7 version 2 is untouched.
+**Timeout and retry (observed in T3).** The mixed-version case in Section 2.3: D7 version 2 with M2 times out and stays pending, the retry completes the same identity, and the M1 output for D7 version 2 is untouched.
 
-**Invalid output.** The model returns "next spring" for an effective date. The type check rejects it, the record is marked failed with that reason after the allowed attempts, and no fields are indexed for it.
+**Invalid output (proposed; not yet observed).** Source text: "Example Organization met on 2026-11-20." A model returns:
+
+```json
+{ "topic": "Meeting", "effective_dates": ["next spring"], "organizations": ["Example Organization"] }
+```
+
+The format check rejects it because "next spring" is not in `YYYY-MM-DD` form. After three attempts the record is marked failed with the reason "effective_dates not a date," and no fields are indexed for it. For the same sentence, `["2026-11-20"]` would pass both checks, and `["2026-12-01"]` would pass the format check but fail the source-support check.
 
 ### 5.5 Interface details
 
