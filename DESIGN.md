@@ -999,6 +999,10 @@ Assignments 4 and 5 have not been graded yet, so there is no instructor feedback
 | Diagram paths missing in the reviewed version (Assignment 2) | Image files to be committed at the paths the document uses | 1.3, 4.2 | In progress |
 | Filename capitalization (Assignment 2) | Renamed to DESIGN.md | Whole file | Done |
 | The AI exclusion was called a typo in the presentation (Assignment 1) | AI scope is explained as a requirement change, with its cost in Q1 and Decision 2 | 1.1, 1.8, 3.6 | Done |
+| Extraction output had no fixed types or example response (Assignment 3) | Added the response shape with field types, an observed T1 response, a rejected example, and the split between format and source-support checks | 5.4 | Done for format; source-support check proposed (milestone 4) |
+| Feasibility evidence and finding were placeholders (Assignment 3) | Ran the SQLite procedure and recorded 100 rows after retry, then 101 with M2; T3 confirmed the M1 output was unchanged | 9.2, 10.2 | Done (Assignment 5) |
+| A correctly formatted date is not proof the source supports it (Assignment 3 presentation) | Separated format validity from source support in 5.4 and 11.8 | 5.4, 11.8 | Format check done; support check proposed |
+| Figures at branch root, not at `assets/` (Assignment 3) | Moved and renamed the image files to the linked paths | 1.3, 4.2 | Done |
 
 ### Open questions
 
