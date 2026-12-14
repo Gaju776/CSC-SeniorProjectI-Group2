@@ -8,7 +8,7 @@ This week I finished the design. I added diagnosis steps, one likely future chan
 
 **Open question.** If a pending record is never finished by any retry, should it stay pending forever or be marked abandoned after a time limit?
 
-**Feedback**  **Feedback.** Assignments 4 and  5 have not been graded yet, so there is no instructor feedback for those assignments. Responses to the Assignment 1, 2, and 3 feedback are listed in Section 12, along with the items still unresolved.
+**Feedback.** Assignments 4 and  5 have not been graded yet, so there is no instructor feedback for those assignments. Responses to the Assignment 1, 2, and 3 feedback are listed in Section 12, along with the items still unresolved.
 
 ## Contents
 
@@ -127,7 +127,7 @@ The question is which details each processed document and each AI output must ca
 
 ## 2 Requirements and system specification
 
-This section states what the pipeline must do, not how. Requirement IDs use three letters from the handbook: F for a functional requirement (something the pipeline does), C for a correctness rule (something that must never go wrong), and Q for a quality target (how well it must perform). The acceptance checks are planned procedures; none has been run yet.
+This section states what the pipeline must do, not how. Requirement IDs use three letters from the handbook: F for a functional requirement (something the pipeline does), C for a correctness rule (something that must never go wrong), and Q for a quality target (how well it must perform). The acceptance checks are planned procedures. T1 to T3 and the Q1 benchmark have been run (Section 10); the others are still planned.
 
 An output's **identity**, used throughout this section, is the combination of what it was made from and what made it. For cleaned text, that is the document ID, document version, and cleaning version. For AI-extracted fields, it adds the model and the prompt version. For example, `D7/v2/clean-0.3/M1/extract-v1` names the fields that model M1 extracted from version 2 of document D7. Two outputs with the same identity are the same output; changing any part gives a different one. A document version is the source's own version identifier (a Wikipedia revision ID or an eCFR version date), and the pipeline also stores a hash of the content so a new identifier with unchanged text can be recognized.
 
@@ -142,7 +142,7 @@ An output's **identity**, used throughout this section, is the combination of wh
 | F5 | When a document has several versions or several AI outputs, search returns the current one by a stated policy (the newest document version, processed with the active model and prompt), and older outputs stay stored and can be looked up by identity | Process D7 version 2 with M1 and then M2, with M2 active; search returns the M2 output, and the M1 output can still be retrieved by its identity |
 | C1 | After any processing step is interrupted and retried, each output identity the step should produce exists exactly once: none is missing and none is repeated | Stop the cleaning step after it saves item 50 of 100 but before it reports completion, retry the same 100 inputs, then list the identities; there are exactly 100, each appearing once |
 | C2 | A result or AI-extracted field always refers to the document version and processing version that actually produced it. A later edit at the source, or a change of model or prompt, never changes what an existing output refers to | Index a document, collect a newer revision, and switch the model; the original result still names the older revision and the original model, and the new outputs name the newer revision or the new model |
-| Q1 | **Proposed, not measured.** On the documented local setup, a full run over the 100-document fixture with provenance records takes at most 25% longer than the one-record-per-run baseline, with model call time counted in both | Run both configurations three times on the same fixture and report all six times. Q1 passes only if the median overhead is at most 25% and none of the six runs failed; a failed run counts as a miss, not as a run to drop |
+| Q1 |**Measured once; not met (Section 10.3).** On the documented local setup, a full run over the 100-document fixture with provenance records takes at most 25% longer than the one-record-per-run baseline, with model call time counted in both | Run both configurations three times on the same fixture and report all six times. Q1 passes only if the median overhead is at most 25% and none of the six runs failed; a failed run counts as a miss, not as a run to drop |
 
 F1 to F4 follow the pipeline from collection to search, and F5 states which output search shows when several exist. C1 now counts identities rather than document versions, which was the main change after Assignment 2 feedback: keeping one output from M1 and one from M2 for the same document version is two identities, each existing once, so it no longer conflicts with F3. C2 covers both of the ways a link can silently point at the wrong thing: an edited source and a changed model. Q1 matters because recording history is only useful if it does not make the pipeline too slow to run; 25% is a starting value that I expect to revise once I measure the baseline.
 
@@ -313,7 +313,9 @@ The provenance store is a single shared dependency. If it cannot be written, no 
 
 ### 4.5 Built, reused, and simulated
 
-- **Built:** the fixture builder, the four task bodies, the provenance tables, the identity and skip-if-complete logic, the search CLI, and the failure injector.
+*This lists the planned design. What is actually built so far is in Section 9.1: the fixture builder, Airflow, and the model are still simulated.*
+
+- **Built:** the fixture builder, the four task bodies, the provenance tables, the identity and skip-if-complete logic, the search CLI, and the failure injector. 
 - **Reused:** Airflow for scheduling, ordering, and task retries; the Common AI provider for the model call and typed output; SQLite for storage and full-text search; the model itself; and the Wikipedia and eCFR content.
 - **Simulated:** a source edit, by switching from an older to a newer saved revision; a crash, by the failure injector stopping the clean task after item 50; and a model timeout, by the injector or a short time limit.
 
@@ -690,7 +692,7 @@ Each scenario lists what may already be saved when it happens, what the person r
 |---|---|---|---|---|
 | **A1. Clean step crashes after item 50 of 100** | Documents 1 to 50 have complete cleaned-text records; document 51 may be pending; 52 to 100 have none | The Airflow task shows as failed. Search still works but returns only documents indexed in earlier runs | Airflow retries the task. Complete identities are skipped, document 51 resumes from pending, and 52 to 100 are processed. The result is exactly 100 records, each once (C1) | T2 |
 | **A2. Model call times out, or the worker dies during the call** | A pending AI output record with an attempt count and no fields | The task log shows a timeout for that identity. Search shows that document's text with no AI fields | The same identity is retried, up to 3 attempts in total, waiting 10 and then 20 seconds. After a success it becomes complete; after a third failure it is marked failed with the reason | T3 |
-| **A3. Model returns fields that fail the type check**, such as "next spring" as an effective date | A pending record, then a failed record with the reason | The task log reports the failed identity and why. Search shows the text with no AI fields | Retried within the 3-attempt limit. If it still fails, it stays failed and is reported. I can rerun it later with a changed prompt, which creates a new identity rather than editing the failed one | T3 |
+| **A3. Model returns fields that fail the type check**, such as "next spring" as an effective date | A pending record, then a failed record with the reason | The task log reports the failed identity and why. Search shows the text with no AI fields | Retried within the 3-attempt limit. If it still fails, it stays failed and is reported. I can rerun it later with a changed prompt, which creates a new identity rather than editing the failed one | Not yet tested; planned with the real model (Section 11.7, milestone 4) |
 | **A4. The provenance store cannot be written**, such as the file being locked or the disk full | Nothing new; records written before the problem stay as they were | The task fails with a store error. No result is shown as complete | Airflow retries the task after the problem is fixed. Because nothing was marked complete, nothing is skipped by mistake. The pipeline stops, but it never records a false completion | Manual check, Section 11 |
 
 ### 8.2 Misuse cases
@@ -705,7 +707,7 @@ The asset to protect is the accuracy of each result's trail: a result must never
 
 ### 8.3 Selected adverse scenario to demonstrate
 
-I will demonstrate **A1, the clean step crashing after item 50**, in Assignment 5, because it tests the main correctness rule (C1) directly.
+I demonstrated **A1, the clean step crashing after item 50**, in Assignment 5, as test T2 (Section 10.2).
 
 **How it will be demonstrated.** The failure injector is set to stop after 50 items. It lets the clean step finish saving document 50, then raises an error before the task reports success, standing in for a crash. I will record the number of cleaned-text records and the list of identities before the retry, let Airflow retry the task, and record them again afterward. The expected result, written in advance, is 50 complete records before the retry (plus at most one pending) and exactly 100 complete records after it, each identity appearing once. The record counts, identity lists, and the Airflow task log will be saved in the `evidence/` folder.
 
@@ -729,7 +731,7 @@ These are outside what the prototype handles. If they happen, the recovery claim
 | 3 | Collect, clean, extract, index run in order with a task retry | **Built**; Airflow is **simulated** by `run_pipeline()`, which retries a failed step once |
 | 4 | Search returns results with their provenance | **Built** (test T1) |
 | 5 | Newer revision and model change keep history | **Built** for the model change (test T3); a newer-revision run is **incomplete** (T4 not yet run) |
-| 6 | Failure injector and crash test | **Built** (test T2) |
+| 6 | Failure injector and crash test | **Deferred to Semester II** (Section 11.7, milestones 2 to 4) |
 | 7 | Baseline and benchmark | **Built** (Section 10.3) |
 | 8 | Real Airflow DAG, Common AI provider, real model, fixture builder for live Wikipedia and eCFR pages | **Blocked for this checkpoint**: not set up yet; planned for Assignment 6 and Semester II |
 
@@ -1002,7 +1004,7 @@ Assignments 4 and 5 have not been graded yet, so there is no instructor feedback
 | Extraction output had no fixed types or example response (Assignment 3) | Added the response shape with field types, an observed T1 response, a rejected example, and the split between format and source-support checks | 5.4 | Done for format; source-support check proposed (milestone 4) |
 | Feasibility evidence and finding were placeholders (Assignment 3) | Ran the SQLite procedure and recorded 100 rows after retry, then 101 with M2; T3 confirmed the M1 output was unchanged | 9.2, 10.2 | Done (Assignment 5) |
 | A correctly formatted date is not proof the source supports it (Assignment 3 presentation) | Separated format validity from source support in 5.4 and 11.8 | 5.4, 11.8 | Format check done; support check proposed |
-| Figures at branch root, not at `assets/` (Assignment 3) | Moved and renamed the image files to the linked paths | 1.3, 4.2 | Done |
+| Figures at branch root, not at `assets/` (Assignment 3) | Moved and renamed the image files to the linked paths | 1.3, 4.2 | In Progress |
 
 ### Open questions
 
