@@ -1,6 +1,6 @@
 # Source-Version Traceability for Search Over Changing Public Documents
 
-Mohammed Miad · CSC 59866 · Problem A09 · Assignment 5
+Mohammed Miad · CSC 59866 · Problem A09 · Assignment 6
 
 ## Progress note
 
@@ -8,7 +8,7 @@ This week I built the smallest working path: a Python and SQLite version of the 
 
 **Open question.** If a pending record is never finished by any retry, should it stay pending forever or be marked abandoned after a time limit?
 
-**Feedback**  Assignment 4 has not been graded yet, so there is no new instructor feedback this week. Responses to the Assignment 1 and 2 feedback are listed in Section 12, along with the items still unresolved.
+**Feedback**  Assignment 5 has not been graded yet, so there is no new instructor feedback this week. Responses to the Assignment 1 and 2 feedback are listed in Section 12, along with the items still unresolved.
 
 ## Contents
 
@@ -780,9 +780,38 @@ T1, T2, and T3 have now been run on the working path, with expected results writ
 - **What it does not show:** the real overhead with a real model. The stub model takes almost no time, so the record-keeping is most of the total. With a real model call taking seconds per document, 11 ms per document would be a small share. That is the comparison Q1 is really about.
 - **Correction plan:** (1) rerun the benchmark with the real model connected; (2) if overhead is still high, group each document's record writes into one transaction instead of one write per statement, the response already listed in Section 11.
 
+### 10.4 Requirement-to-evidence traceability
+
+This table connects each requirement to the design behind it, the test that checks it, and the evidence file. **Supported** means a test has passed with saved evidence. **Partial** means only some of the requirement is tested. **Unsupported** means no test has shown it yet.
+
+| Req. | Design behind it | Operation in code | Test | Evidence | Status | Work still needed |
+|---|---|---|---|---|---|---|
+| **F1** Keep every document version | 6.1 document version record, rule R1 | `collect()` | T1 (one version); T4 planned (two versions) | [t1_result.json](evidence/t1_result.json) | **Partial**: one version stored and named; keeping an older version after a newer one arrives is not yet tested | Run T4 (milestone 1) |
+| **F2** Record the cleaning version | 6.1 cleaned text, identity in Section 2 | `clean()` | T1, T2 | [t1_result.json](evidence/t1_result.json), [t2_result.json](evidence/t2_result.json) | **Supported** | None |
+| **F3** Record document version, model, and prompt for AI fields | 5.2 contract, 6.1 AI output, Decision 2 | `extract_fields()` | T1, T3 | [t1_result.json](evidence/t1_result.json), [test_log.txt](evidence/test_log.txt) | **Supported** with the stub model | Repeat with the real model (milestone 4) |
+| **F4** Search results name their full provenance | 5.3 minimum fields, 6.1 index entry | `search()` | T1 | [t1_result.json](evidence/t1_result.json) | **Supported** | None |
+| **F5** Search shows the current output; older ones stay retrievable | Decision 2, rule R10, 5.5 | `index()` | T3 (active model chosen) | [test_log.txt](evidence/test_log.txt) | **Partial**: choosing the active model is shown; choosing the newest version is not, and there is no lookup command for older outputs | Run T4; build the trail lookup (milestone 6) |
+| **C1** Each identity exactly once after an interrupted retry | Decision 1, rules R3 and R7, 7.1 and 7.3 | `clean()` with `stop_after`, `extract_fields()` | T2, T3, 9.2 check | [t2_result.json](evidence/t2_result.json), [test_log.txt](evidence/test_log.txt) | **Supported** for the clean and extract steps in one process | Repeat with a real worker crash under Airflow (milestone 2); other steps (milestone 7) |
+| **C2** Edits and model changes never rewrite history | Decision 2, rule R9, 7.4 | `extract_fields()` conditional update | T3 (model change); T4 planned (source edit) | [test_log.txt](evidence/test_log.txt) | **Partial**: the model-change half is shown (M1 row unchanged); the source-edit half is not yet tested | Run T4 (milestone 1) |
+| **Q1** Median overhead at most 25% over the baseline | 3.2, 10.3 method | `run_pipeline()` vs `run_baseline()` | Benchmark, 3 runs each | [benchmark.json](evidence/benchmark.json) | **Measured, not met** (277.7%) with the stub model; not yet measured under its real condition | Re-measure with the real model (milestone 5) |
+
+**Adverse and misuse cases**
+
+| Case | Test | Status |
+|---|---|---|
+| A1 crash after item 50 | T2 | **Supported** |
+| A2 model timeout | T3 | **Supported** (forced timeout) |
+| A3 invalid model output | None yet | **Unsupported**: the stub never returns bad fields; test planned with the real model (milestone 4) |
+| A4 store cannot be written | Manual check only | **Unsupported**: not yet tested |
+| M1 prompt edited without renaming | T5 planned | **Unsupported**: check is in code (`PROMPT_MISMATCH`) but not tested (milestone 1) |
+| M2 instructions inside document text | None yet | **Unsupported**: needs a real model (milestone 4) |
+| M3 fixture file edited after collection | None yet | **Unsupported**: hash check is in code but not tested (milestone 1) |
+
+**Summary.** F2, F3, F4, and C1 are supported by passing tests with saved evidence. F1, F5, and C2 are partly supported, and running T4 would complete most of them. Q1 has been measured but cannot be fairly judged until a real model is in the loop.
+
 ## 11 Operation maintenance and future work
 
-*Draft for Assignment 4. Startup and recovery instructions follow in Assignment 5, and the future change and Semester II milestones in Assignment 6.*
+*Complete for Assignment 6. Sections 11.6 to 11.8 are proposed work for Semester II unless marked otherwise.*
 
 ### 11.1 Main risks
 
@@ -875,6 +904,40 @@ The most likely next change is replacing `stub_model()` with a real language mod
 - The A3 test fails an output and reports why.
 - Q1 is reported with real model time counted in both configurations.
 - All stub-era outputs are still in the store under their original identities.
+
+### 11.7 Semester II milestones
+
+*Proposed.* Each milestone lists what it depends on and how to tell it is finished. The order follows the dependencies: real infrastructure first, then measurement, then new features from the Semester II column of Section 1.8.
+
+| # | Milestone | Depends on | Completion criteria |
+|---|---|---|---|
+| 1 | **Finish the deferred tests.** T4 (source edit) and T5 (prompt mismatch), plus a test for M3 (edited fixture file) | Nothing; the code paths already exist | T4 shows the older revision's outputs unchanged after a newer revision is processed (F1, C2). T5 returns `PROMPT_MISMATCH` and writes no fields (M1). The M3 test reports the hash mismatch. All three pass in CI with a recorded commit |
+| 2 | **Real Airflow DAG.** Replace `run_pipeline()` with a DAG of four tasks, set to one active run at a time | Milestone 1, so the test suite is complete before the runner changes | T1 to T5 pass when run through Airflow. T2 is repeated by stopping the real worker partway instead of raising an exception, and still ends with exactly 100 identities |
+| 3 | **Real fixture.** The fixture builder saves an older and a newer revision of about 50 Wikipedia pages and 50 eCFR sections, with their real version identifiers | Nothing; can run alongside milestone 2 | About 100 documents saved, each with two versions whose text differs in a field the AI step extracts (assumption in Section 2.4 checked). Every stored copy keeps its source address for attribution |
+| 4 | **Real model.** The change described in Section 11.6 | Milestone 2 (the provider runs inside Airflow) | The criteria in Section 11.6: T1 to T3 still pass, the A3 test fails a malformed output with its reason, and stub-era outputs keep their identities |
+| 5 | **Re-measure Q1.** Rerun the benchmark with the real model, fixture, and Airflow, three runs of each configuration | Milestones 2, 3, and 4 | All six times reported with machine and versions. Q1 is marked met or not met under its real condition. If not met, the single-transaction fix (Section 11.1) is tried and measured again |
+| 6 | **Full trail lookup.** A command that takes any search result or identity and shows its whole history: every document version, cleaning version, and AI output, with status | Milestone 3 (real versions to trace) | For a chosen document with two versions and two models, the lookup lists all four outputs and marks which one search currently shows (F5) |
+| 7 | **Interruptions at more points.** Crash and timeout injection for collect, extract, and index, not only clean | Milestone 2 | Each step passes a crash-after-N test like T2, with no missing or repeated identities |
+| 8 | **Answers that cite their sources.** An AI step that writes a short answer to a query and cites the identities it used, with a human review step before an answer is marked approved | Milestones 4 and 6 | Every cited identity exists and points to the exact version the answer read. An answer that cites a version no longer current is flagged. Review status is stored with the answer |
+
+**Critical path.** Milestones 1 → 2 → 4 → 5. Q1 cannot be judged until all four are done, and it is the main open risk to Decision 1 (Section 3.5). Milestones 3 and 6 can run alongside. Milestone 8 is last because it adds the most new design and depends on almost everything else.
+
+**What would change this plan.** If milestone 5 shows that per-output records cost more than 25% even with a real model and the single-transaction fix, Decision 1 is revisited before milestones 6 to 8 add more records.
+
+### 11.8 Risks and responsible design
+
+The technical risks are in Section 11.1. This section covers how the system could mislead or harm the people who rely on it, and what the design does about each. The goal of the project is that staff can check where a result came from. So the main responsibility is to not let a traceable result look more trustworthy than it is.
+
+| Consideration | Why it matters | Response | Status |
+|---|---|---|---|
+| **Traceable is not the same as correct** | A result that names its exact revision, model, and prompt can look authoritative even when the model extracted the wrong date. Staff may skip checking it | Search labels AI-extracted fields as model output and shows the model and prompt next to them (F4). The project checks traceability, not accuracy, and says so (Sections 1.8 and 8.4). Milestone 8 adds a human review status before any AI answer is marked approved | Labels implemented; review step proposed |
+| **Instructions hidden in document text** (misuse M2) | A Wikipedia edit could tell the model to report a false value, and the result would still look valid | The type check limits what the model can return. Every field records the exact revision it came from, so a bad field can be traced to the edit that caused it. This makes the attack visible and checkable, not impossible | Type check implemented; deliberate test document planned with milestone 4 |
+| **Licensing and attribution** | Wikipedia text is CC BY-SA. Stored copies and anything derived from them must keep attribution | Every document version stores its source address and version identifier (Section 6.1), which is enough to attribute it. eCFR text is a U.S. government publication | Fields implemented; checked for real pages in milestone 3 |
+| **Personal information in public pages** | Public pages, especially Wikipedia biographies, can name living people. The organizations field could collect names over time | Scope is limited to public data with no personal information (Section 2.5). The fixture will avoid biographies of living people, and the extraction prompt asks only for organizations, not people | Constraint stated; enforced when the real fixture is built |
+| **Sending text to a hosted model** | If the hosted fallback is used, document text leaves the laptop and goes to an outside service | Only public documents are processed, so nothing private is sent. The local model through Ollama is the default for this reason, and the model name stored with each output shows which one was used | Proposed with milestone 4 |
+| **Presenting synthetic results as real** | The current evidence comes from a synthetic fixture and a stub model. Quoting it as evidence about real pipelines would overstate the work | Every result in Sections 9 and 10 is labeled with its fixture, model, and environment. Section 1.6 states the results are synthetic | Implemented |
+| **Changing or deleting history** | The project's value depends on old outputs never being edited. Anyone with access to the SQLite file could change it, since the prototype has no access control (Section 8.4) | Complete records are never edited by the pipeline (R9). A deliberate edit by someone with file access is outside scope. If this moves past a single laptop, the store needs access control, and possibly a hash chain over completed records | Rule implemented; protection deferred to Semester II |
+| **Keeping everything forever** | Every model or prompt change adds outputs, and nothing is deleted (Section 5.5) | Fine at 100 documents. A retention rule that keeps provenance records but can drop old field values is deferred to Semester II | Deferred |
 
 ## 12 Revision history and references
 
