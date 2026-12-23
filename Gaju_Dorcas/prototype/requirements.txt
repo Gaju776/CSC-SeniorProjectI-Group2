@@ -1,2 +1,0 @@
-cryptography>=42
-matplotlib>=3.7
