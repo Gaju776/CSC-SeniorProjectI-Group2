@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: Patience_DA
+        working-directory: Patience_D_A
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
