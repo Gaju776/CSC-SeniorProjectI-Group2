@@ -1,0 +1,29 @@
+{
+  "counts": {
+    "document_version": 1,
+    "cleaned_text": 1,
+    "ai_output": 1,
+    "index_entry": 1
+  },
+  "search": [
+    {
+      "document_id": "D1",
+      "source": "wikipedia",
+      "source_url": "https://example.org/wikipedia/page-1",
+      "document_version": "rev-1001",
+      "content_hash": "465e60af368b",
+      "collected_at": "2026-12-07T22:27:44+00:00",
+      "text_identity": "D1/rev-1001/clean-0.3",
+      "fields_identity": "D1/rev-1001/clean-0.3/model-a/extract-v1",
+      "fields": {
+        "topic": "Reporting requirements for program 1",
+        "effective_dates": [
+          "2025-07-01"
+        ],
+        "organizations": [
+          "Agency B"
+        ]
+      }
+    }
+  ]
+}

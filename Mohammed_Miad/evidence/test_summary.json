@@ -1,0 +1,21 @@
+{
+  "code_revision": "not a git checkout",
+  "results": {
+    "T1": {
+      "pass": true,
+      "detail": "record counts {'document_version': 1, 'cleaned_text': 1, 'ai_output': 1, 'index_entry': 1}; one search hit naming rev-1001 and its model/prompt"
+    },
+    "T2": {
+      "pass": true,
+      "detail": "before {'complete': 50}, after {'complete': 100}, duplicates 0, missing 0"
+    },
+    "T3": {
+      "pass": true,
+      "detail": "timeout then success on attempt 2; one M1 and one M2 row; M1 unchanged; search uses M2"
+    },
+    "FEAS-9.2": {
+      "pass": true,
+      "detail": "step 4 = 100 rows, step 6 = 101 rows, D7 = ['D7/M1', 'D7/M2']"
+    }
+  }
+}

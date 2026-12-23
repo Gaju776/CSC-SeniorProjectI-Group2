@@ -1,0 +1,20 @@
+flowchart LR
+    W[Wikipedia] -->|chosen revisions| FB[Fixture builder - runs once]
+    E[eCFR] -->|chosen revisions| FB
+    FB --> FX[(Saved fixture - read-only files)]
+    OP[Operator] -->|start, retry| AF[Airflow scheduler + worker]
+    subgraph DAG[One DAG run]
+        C[Collect] --> CL[Clean] --> X[AI extract] --> I[Index]
+    end
+    AF -->|runs tasks| DAG
+    FX --> C
+    X <-->|cleaned text out, typed fields back| M[Model service - local Ollama or hosted API]
+    C <-->|read / write records| P[(Provenance store - SQLite)]
+    CL <--> P
+    X <--> P
+    P -->|complete outputs| I
+    I --> SI[(Search index - SQLite full-text)]
+    SI --> S[Search CLI]
+    P -->|provenance for each result| S
+    S <-->|query, results| U[Searcher / staff]
+    FI[Failure injector - tests only] -.->|stop Clean after item 50| CL
