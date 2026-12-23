@@ -1,0 +1,43 @@
+[
+  {
+    "config": "configs/case_s.json",
+    "exit": 0,
+    "status": "ok",
+    "stdout": "{\n  \"status\": \"ok\",\n  \"run_id\": \"case-s\"\n}\n  v_pcc_post_V: 6400.67\n  dynamic_vs_zip_delta_V: 439.8\n  energy_imbalance: 0.0\n  energy_check: passed\n  wall_time_s: 1.057\n",
+    "stderr": ""
+  },
+  {
+    "config": "configs/case_u.json",
+    "exit": 0,
+    "status": "UNSTABLE/NONPHYSICAL",
+    "stdout": "{\n  \"status\": \"UNSTABLE/NONPHYSICAL\",\n  \"run_id\": \"case-u\"\n}\n  v_pcc_post_V: 5990.71\n  dynamic_vs_zip_delta_V: 29.83\n  energy_imbalance: 1e-05\n  energy_check: not_evaluated\n  wall_time_s: 0.946\n",
+    "stderr": ""
+  },
+  {
+    "config": "configs/bad_budget.json",
+    "exit": 2,
+    "status": "validation_error",
+    "stdout": "{\n  \"status\": \"validation_error\",\n  \"run_id\": null\n}\n",
+    "stderr": "  validation_error: message M-1 budget_mw <= 0\n"
+  },
+  {
+    "config": "configs/bad_loss.json",
+    "exit": 2,
+    "status": "validation_error",
+    "stdout": "{\n  \"status\": \"validation_error\",\n  \"run_id\": null\n}\n",
+    "stderr": "  validation_error: loss_probability outside [0, 1]\n"
+  },
+  {
+    "config": "configs/bad_step.json",
+    "exit": 2,
+    "status": "validation_error",
+    "stdout": "{\n  \"status\": \"validation_error\",\n  \"run_id\": null\n}\n",
+    "stderr": "  validation_error: step_time_s outside [0, duration_s]\n"
+  },
+  {
+    "config": "evidence/run_t3.py",
+    "exit": 0,
+    "stdout": "[\n  {\n    \"run\": \"t3-fresh\",\n    \"status\": \"ok\",\n    \"exceedance_groundtruth_MWs\": 0.0,\n    \"queued_delay_s\": 4.0,\n    \"energy_imbalance\": 1e-05,\n    \"v_pcc_post_V\": 6616.07\n  },\n  {\n    \"run\": \"t3-delayed\",\n    \"status\": \"UNSTABLE/NONPHYSICAL\",\n    \"exceedance_groundtruth_MWs\": 40.0,\n    \"queued_delay_s\": 1.0,\n    \"energy_imbalance\": 2e-05,\n    \"v_pcc_post_V\": 6600.38\n  },\n  {\n    \"run\": \"t3-lost\",\n    \"status\": \"UNSTABLE/NONPHYSICAL\",\n    \"exceedance_groundtruth_MWs\": 45.0,\n    \"queued_delay_s\": 0.0,\n    \"energy_imbalance\": 0.0,\n    \"v_pcc_post_V\": 6608.73\n  }\n]\nordering exceedance fresh<delayed<lost: True [0.0, 40.0, 45.0]\nordering queue_delay fresh>delayed>lost: True [4.0, 1.0, 0.0]\nT3 pre-registered expectation: MET\n",
+    "stderr": ""
+  }
+]

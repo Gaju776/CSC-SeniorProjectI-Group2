@@ -1,0 +1,32 @@
+%% CSC 59866 prototype architecture - editable Mermaid source.
+%% Render: npx -y @mermaid-js/mermaid-cli -i architecture_overview.mmd -o ../images/architecture_overview.svg
+flowchart TB
+    subgraph DIST["DISTRIBUTED PART - two independent participants + failable channel (simulated)"]
+        OP["Grid operator service<br/>SIMULATED software module<br/>issues power-budget messages<br/>on a configured schedule (no grid feedback)"]
+        CH["Budget message channel<br/>SIMULATED channel (not a real protocol)<br/>carries {budget_mw, seq, timestamp}<br/>configurable delay / loss"]
+        SC["Workload scheduler<br/>SIMULATED software module<br/>admits queued jobs under latest<br/>received budget; fail-safe: no_budget"]
+        DROP["dropped - logged"]
+        OP -->|"budget message"| CH
+        CH -->|"deliver / drop"| SC
+        CH -.->|"loss draw"| DROP
+    end
+
+    RUN["Scenario runner<br/>BUILT - parses config, coordinates run,<br/>writes artifacts to results/&lt;run_id&gt;/"]
+
+    subgraph ELEC["ELECTRICAL PART - one Python process (NumPy/SciPy ODE solve)"]
+        LS["Load-step generator<br/>BUILT - P_load(t): 40 MW base +<br/>20 MW step at t = 2 s"]
+        ADP["P_admitted(t) = P_load capped<br/>by scheduler budget"]
+        CV["Reduced converter + storage model<br/>BUILT + SIMULATED - cycle-averaged,<br/>not switching-level<br/>states: i_g, v_pcc, i_c, v_dc, e_batt"]
+        GR["SMIB grid model<br/>BUILT + SIMULATED - single-machine<br/>infinite bus, Thevenin + line impedance"]
+        ZIP["ZIP baseline<br/>BUILT + SIMULATED - static constant-power<br/>reference; sees SAME P_admitted(t)"]
+        MT["Metrics + artifacts<br/>BUILT - peak dV, settling time, energy<br/>balance, exceedance, queue delay -> CSV/JSON"]
+        LS -->|"P_load(t)"| ADP
+        SC ==>|"admitted jobs"| ADP
+        ADP -->|"P_admitted(t)"| CV
+        ADP -.->|"same trace"| ZIP
+        CV -->|"converter demand"| GR
+        GR -->|"V_pcc(t), P_grid(t)"| MT
+        ZIP -->|"V_pcc,zip(t)"| MT
+    end
+
+    RUN ==>|"config in / artifacts out"| ELEC

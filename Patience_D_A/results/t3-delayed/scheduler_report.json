@@ -1,0 +1,72 @@
+{
+  "latest_accepted": {
+    "seq": 2,
+    "budget_mw": 60.0,
+    "message_id": "M-2"
+  },
+  "status": "ok",
+  "exceedance_groundtruth_MWs": 40.0,
+  "exceedance_received_MWs": 0.0,
+  "queued_delay_s": 1.0,
+  "jobs": [
+    {
+      "job_id": "J1",
+      "arrival_time_s": 0.5,
+      "power_mw": 40.0,
+      "duration_s": 4.0,
+      "status": "done",
+      "admit_time_s": 0.5,
+      "done_time_s": 4.5
+    },
+    {
+      "job_id": "J2",
+      "arrival_time_s": 2.5,
+      "power_mw": 30.0,
+      "duration_s": 4.0,
+      "status": "done",
+      "admit_time_s": 2.5,
+      "done_time_s": 6.5
+    },
+    {
+      "job_id": "J3",
+      "arrival_time_s": 3.5,
+      "power_mw": 20.0,
+      "duration_s": 4.0,
+      "status": "done",
+      "admit_time_s": 3.5,
+      "done_time_s": 7.5
+    },
+    {
+      "job_id": "J4",
+      "arrival_time_s": 5.5,
+      "power_mw": 15.0,
+      "duration_s": 3.0,
+      "status": "done",
+      "admit_time_s": 6.5,
+      "done_time_s": 9.5
+    }
+  ],
+  "admissions": [
+    {
+      "job_id": "J1",
+      "admit_time_s": 0.5,
+      "power_mw": 40.0
+    },
+    {
+      "job_id": "J2",
+      "admit_time_s": 2.5,
+      "power_mw": 30.0
+    },
+    {
+      "job_id": "J3",
+      "admit_time_s": 3.5,
+      "power_mw": 20.0
+    },
+    {
+      "job_id": "J4",
+      "admit_time_s": 6.5,
+      "power_mw": 15.0
+    }
+  ],
+  "ignored_messages": []
+}

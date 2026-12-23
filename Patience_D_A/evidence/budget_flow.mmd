@@ -1,0 +1,14 @@
+%% CSC 59866 deliver_budget_and_admit operation flow - editable Mermaid source.
+%% Render: npx -y @mermaid-js/mermaid-cli -i budget_flow.mmd -o ../images/budget_flow.svg
+flowchart TD
+    A(["Operator issues budget message<br/>{budget_mw, seq, timestamp}"]) --> B["Channel holds message<br/>for delay_s, then loss draw"]
+    B --> C{"Dropped by<br/>loss draw?"}
+    C -- "yes - logged" --> D["No delivery"]
+    C -- "no" --> E{"seq newer than<br/>latest accepted?"}
+    E -- "no: stale or duplicate<br/>- ignored" --> F["Scheduler keeps<br/>previous budget"]
+    E -- "yes" --> G["Accept as latest_accepted<br/>{seq, budget_mw}"]
+    D --> H["Scheduler admits queued jobs<br/>while sum(power) <= current budget"]
+    F --> H
+    G --> H
+    H --> I["Accumulate exceedance vs ground-truth budget<br/>and queued-work delay"]
+    I --> J(["Scheduler report:<br/>admitted jobs, exceedance MW*s, delay s"])
