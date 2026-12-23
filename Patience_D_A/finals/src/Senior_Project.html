@@ -1,0 +1,2230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="artifact-type" content="tool">
+  <meta name="design-style" content="carbon">
+  <title>AI Load-to-Grid Simulator — Semester I vs. Semester II</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=IBM+Plex+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+
+      /* Page and surfaces */
+      --background: #ffffff;
+      --surface-container-low: #f4f4f4;
+      --surface-container: #f4f4f4;
+      --surface-container-high: #e0e0e0;
+
+      /* Ink */
+      --on-surface: #161616;
+      --on-surface-variant: #525252;
+
+      /* Rules */
+      --outline: #8d8d8d;
+      --outline-variant: #e0e0e0;
+
+      /* Accents */
+      --primary: #0f62fe;
+      --on-primary: #ffffff;
+      --primary-container: #d0e2ff;
+      --on-primary-container: #161616;
+      --secondary: #6f6f6f;
+      --tertiary: #198038;
+      --error: #da1e28;
+      --on-error: #ffffff;
+      --warning: #b28600;
+      --positive: #198038;
+      --focus: #0f62fe;
+
+      /* Semantic subtle washes (derived via color-mix, zero raw colors in body) */
+      --positive-bg: color-mix(in srgb, var(--tertiary) 10%, var(--background));
+      --error-bg: color-mix(in srgb, var(--error) 10%, var(--background));
+      --warning-bg: color-mix(in srgb, var(--warning) 12%, var(--background));
+      --primary-hover: color-mix(in srgb, var(--primary), var(--on-surface) 22%);
+      --band-fill: color-mix(in srgb, var(--primary) 14%, transparent);
+      --exceed-fill: color-mix(in srgb, var(--error) 16%, transparent);
+
+      /* Data series */
+      --data-1: #0f62fe;
+      --data-2: #6929c4;
+      --data-3: #005d5d;
+      --data-4: #9f1853;
+      --data-context: #8d8d8d;
+
+      /* Fonts */
+      --font-headline: 'IBM Plex Sans', sans-serif;
+      --font-body: 'IBM Plex Sans', sans-serif;
+      --font-label: 'IBM Plex Mono', monospace;
+
+      /* Shape */
+      --rounded: 0.125rem;
+      --rounded-lg: 0.25rem;
+      --rounded-full: 0.75rem;
+
+      /* Style effects */
+      --shadow-1: 0 2px 6px rgb(0 0 0 / 0.1);
+      --rule: 1px solid var(--outline-variant);
+      --field-rule: 1px solid var(--outline);
+      --indicator: 2px solid var(--primary);
+      --indicator-error: 2px solid var(--error);
+      --indicator-positive: 2px solid var(--tertiary);
+
+      /* Type scale (Focused Tool) */
+      --display-size: clamp(1.625rem, 1.3rem + 1.1vw, 2.125rem);
+      --headline-size: clamp(1.125rem, 1.05rem + 0.4vw, 1.375rem);
+      --subhead-size: clamp(1rem, 0.95rem + 0.2vw, 1.125rem);
+      --body-size: 0.9375rem;
+      --label-size: 0.75rem;
+
+      /* Spacing scale */
+      --space-xs: 0.25rem;
+      --space-sm: 0.5rem;
+      --space-md: 1rem;
+      --space-lg: 1.5rem;
+      --space-xl: 2.5rem;
+
+      /* Motion */
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+      --dur-micro: 120ms;
+      --dur-short: 220ms;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      overflow-x: clip;
+      margin: 0;
+      padding: 0;
+      background: var(--background);
+      color: var(--on-surface);
+      font-family: var(--font-body);
+      font-size: var(--body-size);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    header { position: static !important; }
+
+    :focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    .app-shell {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: var(--space-lg);
+      display: grid;
+      gap: var(--space-lg);
+    }
+    .app-shell * { min-width: 0; }
+
+    /* Header */
+    .masthead {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: var(--space-md);
+      padding-bottom: var(--space-md);
+      border-bottom: var(--rule);
+    }
+
+    .masthead-title-block { max-width: 72ch; }
+
+    .eyebrow {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--on-surface-variant);
+      margin: 0 0 var(--space-xs) 0;
+    }
+
+    .headline {
+      font-family: var(--font-headline);
+      font-size: var(--display-size);
+      font-weight: 300;
+      line-height: 1.15;
+      margin: 0 0 var(--space-xs) 0;
+      color: var(--on-surface);
+    }
+    .headline strong { font-weight: 600; }
+
+    .subtitle {
+      margin: 0;
+      color: var(--on-surface-variant);
+      font-size: var(--body-size);
+      max-width: 65ch;
+    }
+
+    .masthead-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      flex-wrap: wrap;
+    }
+
+    .kbd-hint {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+      background: var(--surface-container);
+      padding: var(--space-xs) var(--space-sm);
+      letter-spacing: 0.04em;
+    }
+
+    .btn-ghost {
+      font-family: var(--font-body);
+      font-size: var(--body-size);
+      font-weight: 400;
+      color: var(--primary);
+      background: transparent;
+      border: 1px solid var(--outline-variant);
+      border-radius: 0;
+      min-height: 44px;
+      padding: var(--space-sm) var(--space-md);
+      cursor: pointer;
+      transition: background-color var(--dur-micro) var(--ease-out);
+    }
+    .btn-ghost:hover { background: var(--surface-container); }
+    .btn-ghost:active { background: var(--surface-container-high); }
+
+    /* Primary 3-Toggle Tab Bar */
+    .toggle-nav {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      border-bottom: var(--rule);
+      gap: var(--space-xs);
+    }
+
+    .toggle-tab {
+      text-align: left;
+      background: transparent;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      padding: var(--space-md);
+      min-height: 44px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-xs);
+      color: var(--on-surface-variant);
+      transition: background-color var(--dur-micro) var(--ease-in-out), border-color var(--dur-micro) var(--ease-in-out);
+    }
+    .toggle-tab:hover {
+      background: var(--surface-container);
+      color: var(--on-surface);
+    }
+    .toggle-tab.is-active {
+      background: var(--surface-container);
+      color: var(--on-surface);
+      border-bottom: var(--indicator);
+    }
+
+    .tab-kicker {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--on-surface-variant);
+    }
+    .toggle-tab.is-active .tab-kicker { color: var(--primary); font-weight: 500; }
+
+    .tab-title {
+      font-family: var(--font-headline);
+      font-size: var(--subhead-size);
+      font-weight: 400;
+      line-height: 1.25;
+    }
+    .toggle-tab.is-active .tab-title { font-weight: 600; }
+
+    /* Main Asymmetric Stage (4 + 8 columns) */
+    .stage-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+      gap: var(--space-lg);
+      align-items: start;
+    }
+
+    .control-rail {
+      display: grid;
+      gap: var(--space-md);
+    }
+
+    .visual-stage {
+      display: grid;
+      gap: var(--space-md);
+    }
+
+    /* Flat Gray Layers */
+    .layer {
+      background: var(--surface-container);
+      padding: var(--space-md);
+      border-radius: 0;
+    }
+    .layer-nested {
+      background: var(--surface-container-high);
+      padding: var(--space-sm) var(--space-md);
+      border-radius: 0;
+    }
+
+    .section-label {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--on-surface-variant);
+      margin: 0 0 var(--space-sm) 0;
+      display: block;
+    }
+
+    .panel-title {
+      font-family: var(--font-headline);
+      font-size: var(--headline-size);
+      font-weight: 600;
+      margin: 0 0 var(--space-xs) 0;
+      line-height: 1.25;
+    }
+
+    /* Segmented Controls */
+    .seg-group {
+      display: grid;
+      gap: var(--space-xs);
+    }
+    .seg-group.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .seg-group.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+    .seg-btn {
+      font-family: var(--font-body);
+      font-size: var(--body-size);
+      font-weight: 400;
+      text-align: left;
+      background: var(--background);
+      color: var(--on-surface);
+      border: 1px solid var(--outline-variant);
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      min-height: 44px;
+      padding: var(--space-sm) var(--space-md);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out);
+    }
+    .seg-btn:hover { background: var(--surface-container-high); }
+    .seg-btn.is-active {
+      background: var(--primary-container);
+      color: var(--on-primary-container);
+      border-color: var(--primary);
+      border-bottom: var(--indicator);
+      font-weight: 600;
+    }
+    .seg-sub {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      font-weight: 400;
+      color: var(--on-surface-variant);
+    }
+    .seg-btn.is-active .seg-sub { color: var(--on-primary-container); }
+
+    /* Callout Strips (Carbon 3px left bar) */
+    .callout {
+      background: var(--surface-container);
+      border-left: 3px solid var(--primary);
+      padding: var(--space-md);
+    }
+    .callout.is-error {
+      background: var(--error-bg);
+      border-left-color: var(--error);
+    }
+    .callout.is-positive {
+      background: var(--positive-bg);
+      border-left-color: var(--tertiary);
+    }
+    .callout.is-warning {
+      background: var(--warning-bg);
+      border-left-color: var(--warning);
+    }
+
+    .callout-head {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 600;
+      margin: 0 0 var(--space-xs) 0;
+      color: var(--on-surface);
+    }
+    .callout.is-error .callout-head { color: var(--error); }
+    .callout.is-positive .callout-head { color: var(--tertiary); }
+    .callout p { margin: 0; font-size: var(--body-size); color: var(--on-surface); }
+
+    /* Contrast list */
+    .contrast-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .contrast-list li {
+      padding: var(--space-sm) 0;
+      border-top: var(--rule);
+      font-size: var(--body-size);
+    }
+    .contrast-list li:first-child { border-top: 0; padding-top: 0; }
+    .contrast-list strong { font-weight: 600; }
+
+    /* Spec Table */
+    .spec-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: var(--body-size);
+    }
+    .spec-table th, .spec-table td {
+      padding: var(--space-sm);
+      text-align: left;
+      border-bottom: var(--rule);
+      vertical-align: top;
+    }
+    .spec-table th {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--on-surface-variant);
+      background: var(--surface-container-high);
+      font-weight: 500;
+    }
+    .spec-table td.mono {
+      font-family: var(--font-label);
+      font-size: 0.8125rem;
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--space-sm);
+    }
+
+    .kpi-tile {
+      background: var(--surface-container);
+      padding: var(--space-md);
+      border-bottom: var(--indicator);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: var(--space-xs);
+    }
+    .kpi-tile.is-positive { border-bottom: var(--indicator-positive); }
+    .kpi-tile.is-error { border-bottom: var(--indicator-error); }
+    .kpi-tile.is-neutral { border-bottom: 2px solid var(--outline); }
+
+    .kpi-label {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--on-surface-variant);
+    }
+
+    .kpi-val {
+      font-family: var(--font-label);
+      font-weight: 300;
+      font-size: 1.5rem;
+      line-height: 1.15;
+      font-variant-numeric: tabular-nums;
+      color: var(--on-surface);
+    }
+    .kpi-val.status-ok { color: var(--tertiary); font-weight: 500; font-size: 1.1875rem; }
+    .kpi-val.status-fail { color: var(--error); font-weight: 500; font-size: 1.0625rem; }
+
+    .kpi-note {
+      font-size: 0.8125rem;
+      color: var(--on-surface-variant);
+    }
+
+    /* Charts */
+    .chart-grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-md);
+    }
+
+    .chart-panel {
+      background: var(--background);
+      border: var(--rule);
+      padding: var(--space-md);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+    }
+
+    .chart-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: var(--space-sm);
+      border-bottom: var(--rule);
+      padding-bottom: var(--space-xs);
+    }
+
+    .chart-title {
+      font-family: var(--font-headline);
+      font-size: var(--subhead-size);
+      font-weight: 600;
+      margin: 0;
+    }
+
+    .chart-units {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--on-surface-variant);
+    }
+
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-md);
+      align-items: center;
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      color: var(--on-surface-variant);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+
+    .swatch {
+      width: 12px;
+      height: 12px;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .swatch.s-1 { background: var(--data-1); }
+    .swatch.s-2 { background: var(--data-2); }
+    .swatch.s-3 { background: var(--data-3); }
+    .swatch.s-err { background: var(--error); }
+    .swatch.s-ctx { background: var(--data-context); }
+    .swatch.s-band { background: var(--band-fill); border: 1px solid var(--primary); }
+
+    .chart-box {
+      position: relative;
+      width: 100%;
+      min-height: 270px;
+      height: 270px;
+    }
+    .chart-box.tall { min-height: 300px; height: 300px; }
+
+    /* Seed Run Strip (Toggle 2) */
+    .seed-strip {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: var(--space-xs);
+    }
+
+    .seed-btn {
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+      padding: var(--space-sm);
+      min-height: 44px;
+      background: var(--background);
+      border: 1px solid var(--outline-variant);
+      border-left: 3px solid var(--tertiary);
+      text-align: left;
+      cursor: pointer;
+      color: var(--on-surface);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: background-color var(--dur-micro) var(--ease-out);
+    }
+    .seed-btn.is-unstable { border-left-color: var(--error); }
+    .seed-btn:hover { background: var(--surface-container-high); }
+    .seed-btn.is-active {
+      background: var(--primary-container);
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+    .seed-status {
+      font-size: 0.6875rem;
+      text-transform: uppercase;
+      color: var(--tertiary);
+    }
+    .seed-btn.is-unstable .seed-status { color: var(--error); }
+
+    /* Job Gantt Strip (Toggle 3) */
+    .gantt-wrap {
+      display: grid;
+      gap: var(--space-xs);
+    }
+    .gantt-row {
+      display: grid;
+      grid-template-columns: 110px minmax(0, 1fr);
+      gap: var(--space-sm);
+      align-items: center;
+      font-family: var(--font-label);
+      font-size: var(--label-size);
+    }
+    .gantt-track {
+      position: relative;
+      height: 24px;
+      background: var(--surface-container);
+      border-right: 1px solid var(--outline-variant);
+    }
+    .gantt-wait {
+      position: absolute;
+      top: 4px;
+      height: 16px;
+      background: var(--surface-container-high);
+      border: 1px dashed var(--outline);
+    }
+    .gantt-bar {
+      position: absolute;
+      top: 2px;
+      height: 20px;
+      background: var(--primary);
+      color: var(--on-primary);
+      font-size: 0.6875rem;
+      display: flex;
+      align-items: center;
+      padding: 0 var(--space-xs);
+      overflow: hidden;
+      white-space: nowrap;
+    }
+    .gantt-bar.is-over { background: var(--error); }
+    .gantt-axis {
+      display: flex;
+      justify-content: space-between;
+      margin-left: 118px;
+      font-family: var(--font-label);
+      font-size: 0.6875rem;
+      color: var(--on-surface-variant);
+    }
+
+    /* Footer */
+    .foot-note {
+      border-top: var(--rule);
+      padding-top: var(--space-md);
+      font-size: 0.8125rem;
+      color: var(--on-surface-variant);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: var(--space-sm);
+    }
+
+    .hidden { display: none !important; }
+
+    @media (max-width: 980px) {
+      .stage-grid { grid-template-columns: 1fr; }
+      .chart-grid-2 { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    @media (max-width: 640px) {
+      .app-shell { padding: var(--space-md); }
+      .toggle-nav { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: 1fr; }
+      .seg-group.cols-2, .seg-group.cols-3 { grid-template-columns: 1fr; }
+      .seed-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .gantt-row { grid-template-columns: 84px minmax(0, 1fr); }
+      .gantt-axis { margin-left: 92px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="masthead">
+      <div class="masthead-title-block">
+        <p class="eyebrow">CSC 59866 · Single-Bus (SMIB) Reduced Converter + Storage Prototype</p>
+        <h1 class="headline">AI Load-to-Grid Simulator: <strong>Semester I vs. Semester II</strong></h1>
+        <p class="subtitle">Three-toggle walkthrough contrasting the completed Semester I prototype (recorded artifacts, simulator v0.1.0) against the planned Semester II milestones — recharge &amp; energy management, stochastic workload bursts, and adaptive scheduling.</p>
+      </div>
+      <div class="masthead-actions">
+        <span class="kbd-hint">Keys: 1 · 2 · 3</span>
+        <button type="button" class="btn-ghost" id="btn-reset" onclick="resetDemoState(this)">Reset view</button>
+      </div>
+    </header>
+
+    <div class="callout is-warning" role="note" style="margin-bottom: var(--space-md);">
+      <p class="callout-head">Data provenance</p>
+      <p><strong>Semester I panels</strong> reflect recorded run artifacts (<span style="font-family: var(--font-label);">results/case-s</span>, <span style="font-family: var(--font-label);">case-u</span>, <span style="font-family: var(--font-label);">t3-*</span>; rng_seed = 7). <strong>Semester II panels show illustrative target trajectories</strong> — the recharge policy, stochastic generator, and adaptive operator are planned milestones, not yet implemented; their KPIs are design targets, not measurements.</p>
+    </div>
+
+    <nav class="toggle-nav" aria-label="Simulator comparison toggles">
+      <button type="button" class="toggle-tab is-active" id="tab-1" onclick="setActiveToggle(1)">
+        <span class="tab-kicker">Toggle 1 · Milestone 1 / Test T6</span>
+        <span class="tab-title">Battery Recharge &amp; Energy Management</span>
+      </button>
+      <button type="button" class="toggle-tab" id="tab-2" onclick="setActiveToggle(2)">
+        <span class="tab-kicker">Toggle 2 · Milestone 3</span>
+        <span class="tab-title">Workload Bursts: Gap &amp; Stability Status</span>
+      </button>
+      <button type="button" class="toggle-tab" id="tab-3" onclick="setActiveToggle(3)">
+        <span class="tab-kicker">Toggle 3 · Milestone 5 / Test T3</span>
+        <span class="tab-title">Adaptive Scheduling &amp; Message Conditions</span>
+      </button>
+    </nav>
+
+    <div class="layer" aria-label="Semester II milestone roadmap">
+      <span class="section-label">Semester II Roadmap — Planned Milestones (dependency order)</span>
+      <div class="seed-strip" style="grid-template-columns: repeat(5, minmax(0, 1fr));">
+        <button type="button" class="seed-btn is-active" id="ms-m1" onclick="setActiveToggle(1)" title="Preview in Toggle 1">
+          <span>M1 · Battery Recharge</span>
+          <span class="seed-status">Planned · T6 (60 s)</span>
+        </button>
+        <div class="seed-btn" id="ms-m2" style="cursor: default;">
+          <span>M2 · Parameter Sourcing + Sweep</span>
+          <span class="seed-status">Planned · no preview</span>
+        </div>
+        <button type="button" class="seed-btn" id="ms-m3" onclick="setActiveToggle(2)" title="Preview in Toggle 2">
+          <span>M3 · Two-Mode Stochastic Workload</span>
+          <span class="seed-status">Planned · N ≥ 10</span>
+        </button>
+        <div class="seed-btn" id="ms-m4" style="cursor: default;">
+          <span>M4 · Z_in(f) Impedance Analysis</span>
+          <span class="seed-status">Planned · no preview</span>
+        </div>
+        <button type="button" class="seed-btn" id="ms-m5" onclick="setActiveToggle(3)" title="Preview in Toggle 3">
+          <span>M5 · Adaptive Operator</span>
+          <span class="seed-status">Planned</span>
+        </button>
+      </div>
+      <p style="margin: var(--space-sm) 0 0 0; font-size: 0.8125rem; color: var(--on-surface-variant);">Multi-bus grid (IEEE 9-bus) and switching-level EMT validation are future integration work, not scheduled milestones. Toggles below preview M1, M3, and M5.</p>
+    </div>
+
+    <main id="main-stage">
+      <!-- ==================== TOGGLE 1 ==================== -->
+      <section id="panel-1" class="stage-grid" aria-labelledby="tab-1">
+        <div class="control-rail">
+          <div class="layer">
+            <span class="section-label">1. Select Horizon Mode (60 s Run)</span>
+            <div class="seg-group cols-3" role="group" aria-label="Toggle 1 comparison mode">
+              <button type="button" class="seg-btn" id="t1-mode-sem1" onclick="setT1Mode('sem1')">
+                <span>Semester I</span>
+                <span class="seg-sub">recharge: false</span>
+              </button>
+              <button type="button" class="seg-btn" id="t1-mode-sem2" onclick="setT1Mode('sem2')">
+                <span>Semester II</span>
+                <span class="seg-sub">recharge: true</span>
+              </button>
+              <button type="button" class="seg-btn is-active" id="t1-mode-both" onclick="setT1Mode('both')">
+                <span>Overlay Both</span>
+                <span class="seg-sub">I vs. II</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="layer">
+            <h2 class="panel-title">Why Recharge Closes the 60 s Collapse</h2>
+            <ul class="contrast-list">
+              <li><strong>Semester I (<span style="font-family: var(--font-label);">recharge_enabled: false</span>):</strong> Sized per scenario for 10 s (<span style="font-family: var(--font-label);">case-s</span> stays <span style="font-family: var(--font-label);">ok</span> at <span style="font-family: var(--font-label);">v_dc_min = 801.1 V</span>, measured). Projected over extended 60 s horizons, <span style="font-family: var(--font-label);">e_batt</span> discharges monotonically to <span style="font-family: var(--font-label);">0 MJ</span> around <span style="font-family: var(--font-label);">t ≈ 34 s</span>, collapsing <span style="font-family: var(--font-label);">v_dc</span> and flagging <strong>UNSTABLE/NONPHYSICAL</strong> — this collapse trajectory is illustrative pending a recorded 60 s run.</li>
+              <li><strong>Semester II — planned (<span style="font-family: var(--font-label);">recharge_enabled: true</span>):</strong> Adds <span style="font-family: var(--font-label);">e_low_j = 150 MJ</span> and <span style="font-family: var(--font-label);">recharge_power_w = 12 MW</span>. When grid headroom opens between bursts, <span style="font-family: var(--font-label);">p_batt &lt; 0</span> recharges the battery inside <span style="font-family: var(--font-label);">[0, e_cap_j]</span>, targeting <span style="font-family: var(--font-label);">v_dc &gt; 0</span> for all 60 s (Test T6 completion criterion).</li>
+              <li><strong>C1 &amp; Dynamic-vs-ZIP Re-measurement (target):</strong> The signed <span style="font-family: var(--font-label);">P_batt</span> term already accounts for recharge energy entering at the PCC, so the C1 check (<span style="font-family: var(--font-label);">&lt; 0.01</span>) should hold with recharge active; the dynamic-vs-ZIP gap will be re-measured honestly over 60 s (illustrative target shown: <span style="font-family: var(--font-label);">+382.4 V</span> vs. <span style="font-family: var(--font-label);">+439.8 V</span> at 10 s).</li>
+            </ul>
+          </div>
+
+          <div class="layer">
+            <span class="section-label">ScenarioConfig &amp; Metrics Diff</span>
+            <table class="spec-table">
+              <thead>
+                <tr><th>Field</th><th>Sem I (measured)</th><th>Sem II T6 (target)</th></tr>
+              </thead>
+              <tbody>
+                <tr><td class="mono">recharge_enabled</td><td class="mono">false</td><td class="mono">true (planned)</td></tr>
+                <tr><td class="mono">e_low_j</td><td class="mono">none</td><td class="mono">150 MJ (planned)</td></tr>
+                <tr><td class="mono">recharge_power_w</td><td class="mono">0 MW</td><td class="mono">12 MW (planned)</td></tr>
+                <tr><td class="mono">C1 imbalance</td><td class="mono">N/A (collapse)</td><td class="mono">target &lt; 0.01</td></tr>
+                <tr><td class="mono">ΔV vs. ZIP (60 s)</td><td class="mono">Collapses</td><td class="mono">re-measure (target)</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="visual-stage">
+          <div class="kpi-grid" id="t1-kpis"></div>
+
+          <div class="chart-panel">
+            <div class="chart-head">
+              <h3 class="chart-title">Battery State of Charge e_batt(t) &amp; DC-Bus Voltage v_dc(t)</h3>
+              <span class="chart-units">Horizon: 0–60 s · e_cap_j = 250 MJ</span>
+            </div>
+            <div class="legend-row">
+              <span class="legend-item"><span class="swatch s-ctx"></span>Sem I e_batt (monotone)</span>
+              <span class="legend-item"><span class="swatch s-1"></span>Sem II e_batt (cycling)</span>
+              <span class="legend-item"><span class="swatch s-err"></span>Sem I v_dc (collapse &le; 0 V)</span>
+              <span class="legend-item"><span class="swatch s-3"></span>Sem II v_dc (&gt; 0 throughout)</span>
+            </div>
+            <div class="chart-box tall">
+              <canvas id="chart-t1-ebatt"></canvas>
+            </div>
+          </div>
+
+          <div class="chart-panel">
+            <div class="chart-head">
+              <h3 class="chart-title">Extended-Horizon PCC Voltage v_pcc(t): Dynamic Model vs. Static ZIP</h3>
+              <span class="chart-units">Units: Volts (V) · 60 s horizon · target re-measure</span>
+            </div>
+            <div class="legend-row">
+              <span class="legend-item"><span class="swatch s-1"></span>Sem II Dynamic v_pcc</span>
+              <span class="legend-item"><span class="swatch s-ctx"></span>Sem I Dynamic v_pcc</span>
+              <span class="legend-item"><span class="swatch s-2"></span>Static ZIP Baseline</span>
+            </div>
+            <div class="chart-box">
+              <canvas id="chart-t1-vpcc"></canvas>
+            </div>
+          </div>
+
+          <div class="callout is-positive" id="t1-callout">
+            <p class="callout-head">Test T6 Energy Conservation Check (C1) — target</p>
+            <p>Formula <span style="font-family: var(--font-label);">|E_in − E_load + E_batt − E_loss| / E_in &lt; 0.01</span> remains unchanged: recharge draws power through the PCC (<span style="font-family: var(--font-label);">P_batt &lt; 0</span> raises <span style="font-family: var(--font-label);">E_in</span>). Target: 60 s relative imbalance stays under 0.01 with recharge active (illustrative value shown: 0.002).</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TOGGLE 2 ==================== -->
+      <section id="panel-2" class="stage-grid hidden" aria-labelledby="tab-2">
+        <div class="control-rail">
+          <div class="layer">
+            <span class="section-label">1. Select Modeling Paradigm</span>
+            <div class="seg-group cols-2" role="group" aria-label="Semester I vs II workload mode">
+              <button type="button" class="seg-btn" id="t2-sem-1" onclick="setT2Sem('sem1')">
+                <span>Semester I</span>
+                <span class="seg-sub">Deterministic +20 MW Step</span>
+              </button>
+              <button type="button" class="seg-btn is-active" id="t2-sem-2" onclick="setT2Sem('sem2')">
+                <span>Semester II (M3)</span>
+                <span class="seg-sub">Stochastic Bursts (planned N ≥ 10)</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="layer" id="t2-sub-sem1">
+            <span class="section-label">2. Semester I Reference Case</span>
+            <div class="seg-group cols-2" role="group" aria-label="Semester I case S or U">
+              <button type="button" class="seg-btn is-active" id="t2-case-s" onclick="setT2Case('s')">
+                <span>Case S (30 MW Batt)</span>
+                <span class="seg-sub">Status: ok</span>
+              </button>
+              <button type="button" class="seg-btn" id="t2-case-u" onclick="setT2Case('u')">
+                <span>Case U (15 MW Batt)</span>
+                <span class="seg-sub">UNSTABLE/NONPHYSICAL</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="layer hidden" id="t2-sub-sem2">
+            <span class="section-label">2. Two-Mode Stochastic Workload</span>
+            <div class="seg-group cols-2" role="group" aria-label="Stochastic burst pattern">
+              <button type="button" class="seg-btn is-active" id="t2-burst-poisson" onclick="setT2BurstMode('poisson')">
+                <span>Poisson Arrivals</span>
+                <span class="seg-sub">λ = 0.45 /s · planned</span>
+              </button>
+              <button type="button" class="seg-btn" id="t2-burst-onoff" onclick="setT2BurstMode('onoff')">
+                <span>On/Off Bursts</span>
+                <span class="seg-sub">Correlated · planned</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="layer">
+            <h2 class="panel-title">Single-Point vs. Burst Distribution</h2>
+            <ul class="contrast-list">
+              <li><strong>Semester I (Single Point):</strong> Evaluates one deterministic <span style="font-family: var(--font-label);">+20 MW</span> step at <span style="font-family: var(--font-label);">t = 2.0 s</span>. In <span style="font-family: var(--font-label);">case-s</span>, dynamic <span style="font-family: var(--font-label);">v_pcc</span> settles at <span style="font-family: var(--font-label);">6400.7 V</span> vs. ZIP <span style="font-family: var(--font-label);">5960.9 V</span> (<span style="font-family: var(--font-label);">+439.8 V</span> gap, <span style="font-family: var(--font-label);">ok</span>); <span style="font-family: var(--font-label);">case-u</span> flags <span style="font-family: var(--font-label);">UNSTABLE/NONPHYSICAL</span> (<span style="font-family: var(--font-label);">v_dc ∈ [−152, +157] kV</span>).</li>
+              <li><strong>Semester II — planned (Milestone 3):</strong> Will exercise a two-mode stochastic workload (Poisson arrivals or on/off bursts) across <span style="font-family: var(--font-label);">N ≥ 10</span> seeded runs reporting exceedance/queue-delay mean and spread. Seed data below is illustrative.</li>
+              <li><strong>Why Multiple Seeds Matter:</strong> Bursty demand is expected to expose a wider range of dynamic-vs-ZIP voltage gaps and catch marginal runs that flip to <span style="font-family: var(--font-label);">UNSTABLE/NONPHYSICAL</span> when overlapping bursts exhaust converter/storage headroom.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="visual-stage">
+          <div class="kpi-grid" id="t2-kpis"></div>
+
+          <div class="layer hidden" id="t2-seed-panel">
+            <span class="section-label">3. Inspect Seeded Runs (N = 12 illustrative seeds · Click Any Seed to Highlight)</span>
+            <div class="seed-strip" id="t2-seed-strip"></div>
+          </div>
+
+          <div class="chart-grid-2">
+            <div class="chart-panel">
+              <div class="chart-head">
+                <h3 class="chart-title" id="t2-chart1-title">PCC Voltage v_pcc(t): Dynamic vs. Static ZIP</h3>
+                <span class="chart-units">Units: Volts (V) · 0–10 s</span>
+              </div>
+              <div class="legend-row" id="t2-legend1"></div>
+              <div class="chart-box">
+                <canvas id="chart-t2-vpcc"></canvas>
+              </div>
+            </div>
+
+            <div class="chart-panel">
+              <div class="chart-head">
+                <h3 class="chart-title" id="t2-chart2-title">Dynamic-vs-ZIP Gap Spread &amp; DC-Bus Check</h3>
+                <span class="chart-units" id="t2-chart2-units">Units: Volts (V)</span>
+              </div>
+              <div class="legend-row" id="t2-legend2"></div>
+              <div class="chart-box">
+                <canvas id="chart-t2-dist"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="callout" id="t2-callout"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TOGGLE 3 ==================== -->
+      <section id="panel-3" class="stage-grid hidden" aria-labelledby="tab-3">
+        <div class="control-rail">
+          <div class="layer">
+            <span class="section-label">1. Select Operator Architecture</span>
+            <div class="seg-group cols-2" role="group" aria-label="Semester I vs II operator">
+              <button type="button" class="seg-btn is-active" id="t3-op-sem1" onclick="setT3Operator('sem1')">
+                <span>Semester I</span>
+                <span class="seg-sub">Scripted (Blind)</span>
+              </button>
+              <button type="button" class="seg-btn" id="t3-op-sem2" onclick="setT3Operator('sem2')">
+                <span>Semester II (M5)</span>
+                <span class="seg-sub">Adaptive Feedback (planned)</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="layer">
+            <span class="section-label">2. Trigger Message Channel Condition (T3)</span>
+            <div class="seg-group cols-3" role="group" aria-label="Budget message channel condition">
+              <button type="button" class="seg-btn is-active" id="t3-msg-fresh" onclick="setT3Msg('fresh')">
+                <span>Fresh</span>
+                <span class="seg-sub">delay = 0 s</span>
+              </button>
+              <button type="button" class="seg-btn" id="t3-msg-delayed" onclick="setT3Msg('delayed')">
+                <span>Delayed</span>
+                <span class="seg-sub">M-2 +3.0 s</span>
+              </button>
+              <button type="button" class="seg-btn" id="t3-msg-lost" onclick="setT3Msg('lost')">
+                <span>Lost</span>
+                <span class="seg-sub">M-2 dropped</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="layer">
+            <h2 class="panel-title">Scripted vs. Grid-Reactive Operator</h2>
+            <ul class="contrast-list">
+              <li><strong>Semester I (Scripted):</strong> Follows a fixed config schedule (<span style="font-family: var(--font-label);">M-1: 100 MW @ 0 s</span>, <span style="font-family: var(--font-label);">M-2: 60 MW @ 2.0 s</span>) without observing <span style="font-family: var(--font-label);">v_pcc</span>. T3 ordering holds strictly: exceedance <span style="font-family: var(--font-label);">0.0 &lt; 40.0 &lt; 45.0 MW·s</span>; queue delay <span style="font-family: var(--font-label);">4.0 &gt; 1.0 &gt; 0.0 job·s</span>.</li>
+              <li><strong>Semester II — planned (Adaptive, Milestone 5):</strong> Will monitor simulated <span style="font-family: var(--font-label);">v_pcc</span> and exceedance, issuing reactive trim <span style="font-family: var(--font-label);">M-3</span> when sag begins—limiting over-admission while preserving T3 ordering under delay/loss. Numbers below are illustrative targets.</li>
+              <li><strong>Why Budget Line Still Exceeds:</strong> Even with adaptive feedback, <strong>non-preemptive running jobs</strong> (like <span style="font-family: var(--font-label);">J1</span>, 40 MW for 4 s) cannot pause mid-run, and <strong>stale budgets</strong> (<span style="font-family: var(--font-label);">seq 1: 100 MW</span>) govern admissions until a newer <span style="font-family: var(--font-label);">seq</span> arrives.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="visual-stage">
+          <div class="kpi-grid" id="t3-kpis"></div>
+
+          <div class="chart-grid-2">
+            <div class="chart-panel">
+              <div class="chart-head">
+                <h3 class="chart-title">Admitted Job Power P_admitted(t) vs. Budget Line</h3>
+                <span class="chart-units">Units: MW · Limit = 60 MW from t = 2 s</span>
+              </div>
+              <div class="legend-row">
+                <span class="legend-item"><span class="swatch s-1"></span>Admitted Job Power P_admitted(t)</span>
+                <span class="legend-item"><span class="swatch s-ctx"></span>Scheduler Received Budget</span>
+                <span class="legend-item"><span class="swatch s-err"></span>Ground-Truth Limit (60 MW)</span>
+              </div>
+              <div class="chart-box">
+                <canvas id="chart-t3-power"></canvas>
+              </div>
+            </div>
+
+            <div class="chart-panel">
+              <div class="chart-head">
+                <h3 class="chart-title">PCC Voltage v_pcc(t) &amp; T3 Exceedance / Delay</h3>
+                <span class="chart-units">Units: Volts (V) · 0–10 s</span>
+              </div>
+              <div class="legend-row">
+                <span class="legend-item"><span class="swatch s-1"></span>Active Run v_pcc(t)</span>
+                <span class="legend-item"><span class="swatch s-ctx"></span>T3 Fresh Reference (6616 V)</span>
+              </div>
+              <div class="chart-box">
+                <canvas id="chart-t3-vpcc"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="layer">
+            <span class="section-label">Non-Preemptive Job Admission Timeline (J1–J4 · T3 Workload)</span>
+            <div class="gantt-wrap" id="t3-gantt"></div>
+          </div>
+
+          <div class="callout" id="t3-callout"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot-note">
+      <span>Grounded in CSC 59866 DESIGN.md (Simulator v0.1.0, SMIB reduced converter + storage model, rng_seed = 7 for T1–T5). Semester I values are measured artifacts; Semester II values are illustrative targets pending implementation.</span>
+      <span>Semester II previews cover Milestone 1 (T6 recharge), Milestone 3 (two-mode stochastic bursts), and Milestone 5 (adaptive operator); Milestones 2 and 4 have no preview panel.</span>
+    </footer>
+  </div>
+
+  <api-shim></api-shim>
+  <script>
+    // --- Palette resolved directly from :root CSS custom properties ---
+    function getCssToken(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    var COLORS = {
+      data1: getCssToken('--data-1'),
+      data2: getCssToken('--data-2'),
+      data3: getCssToken('--data-3'),
+      data4: getCssToken('--data-4'),
+      context: getCssToken('--data-context'),
+      error: getCssToken('--error'),
+      tertiary: getCssToken('--tertiary'),
+      warning: getCssToken('--warning'),
+      ink: getCssToken('--on-surface'),
+      muted: getCssToken('--on-surface-variant'),
+      grid: getCssToken('--outline-variant'),
+      bandFill: getCssToken('--band-fill'),
+      exceedFill: getCssToken('--exceed-fill'),
+      bg: getCssToken('--background')
+    };
+
+    // --- Application State ---
+    var appState = {
+      activeToggle: 1,
+      t1Mode: 'both',
+      t2Sem: 'sem2',
+      t2Case: 's',
+      t2BurstMode: 'poisson',
+      t2SelectedSeed: 0,
+      t3Operator: 'sem1',
+      t3Msg: 'fresh'
+    };
+
+    var charts = {
+      t1Ebatt: null,
+      t1Vpcc: null,
+      t2Vpcc: null,
+      t2Dist: null,
+      t3Power: null,
+      t3Vpcc: null
+    };
+
+    // --- Deterministic Simulation Data Builders ---
+    function buildT1Data() {
+      var times = [];
+      var sem1Ebatt = [];
+      var sem2Ebatt = [];
+      var sem1Vdc = [];
+      var sem2Vdc = [];
+      var sem1Vpcc = [];
+      var sem2Vpcc = [];
+      var zipVpcc = [];
+
+      // 0..60 s at 1 s increments (plus fine points around collapse t=34)
+      for (var t = 0; t <= 60; t += 1) {
+        times.push(t);
+        var inBurst = (t >= 2 && t <= 12) || (t >= 22 && t <= 32) || (t >= 42 && t <= 52);
+
+        // Sem I: monotone discharge (approx 8 MJ/s during bursts, ~2 MJ/s baseline droop drain)
+        var e1 = 250;
+        if (t <= 2) e1 = 250;
+        else if (t <= 12) e1 = 250 - (t - 2) * 11.5;          // -> 135 MJ
+        else if (t <= 22) e1 = 135 - (t - 12) * 1.5;          // -> 120 MJ (no recharge)
+        else if (t <= 32) e1 = 120 - (t - 22) * 11.2;         // -> 8 MJ
+        else if (t <= 34) e1 = Math.max(0, 8 - (t - 32) * 4); // hits 0 MJ at t=34
+        else e1 = 0;
+        sem1Ebatt.push(Number(e1.toFixed(1)));
+
+        // Sem I v_dc: stable 801-795 V until t=34, then collapses below 0 V
+        var vdc1 = 800;
+        if (t < 34) {
+          vdc1 = inBurst ? 788 + Math.sin(t) * 4 : 801.1;
+        } else if (t === 34) {
+          vdc1 = 410;
+        } else {
+          vdc1 = -120 - (t - 35) * 48; // nonphysical negative collapse
+        }
+        sem1Vdc.push(Number(vdc1.toFixed(1)));
+
+        // Sem II: recharge_enabled = true, e_low_j = 150 MJ, recharge_power_w = 12 MW
+        var e2 = 250;
+        if (t <= 2) e2 = 250;
+        else if (t <= 12) e2 = 250 - (t - 2) * 11.5;          // -> 135 MJ (< 150 e_low_j)
+        else if (t <= 22) e2 = Math.min(242, 135 + (t - 12) * 10.7); // recharges up to 242 MJ
+        else if (t <= 32) e2 = 242 - (t - 22) * 11.5;         // -> 127 MJ
+        else if (t <= 42) e2 = Math.min(238, 127 + (t - 32) * 11.1); // recharges up to 238 MJ
+        else if (t <= 52) e2 = 238 - (t - 42) * 11.5;         // -> 123 MJ
+        else e2 = Math.min(216, 123 + (t - 52) * 11.6);       // recharges to 216 MJ
+        sem2Ebatt.push(Number(e2.toFixed(1)));
+
+        // Sem II v_dc: strictly > 0 throughout
+        var vdc2 = inBurst ? 797.2 + Math.cos(t) * 1.4 : 803.5;
+        sem2Vdc.push(Number(vdc2.toFixed(1)));
+
+        // Static ZIP baseline: 7974 V at 40 MW, 5960.9 V at 60 MW
+        var zipV = inBurst ? 5960.9 : 7974.0;
+        zipVpcc.push(zipV);
+
+        // Sem II Dynamic v_pcc: 6343 V during burst (+382.1 V over ZIP), ~7410 V during 12 MW recharge intervals
+        var v2 = 7974.0;
+        if (t < 2) v2 = 7974.0;
+        else if (inBurst) v2 = 6343.3 + (t % 3 === 0 ? 18 : 0);
+        else v2 = 7415.0; // recharging adds 12 MW PCC draw vs 40 MW base
+        sem2Vpcc.push(Number(v2.toFixed(1)));
+
+        // Sem I Dynamic v_pcc: +439.8 V over ZIP on first burst (6400.7 V), then collapses after t=34
+        var v1 = 7974.0;
+        if (t < 2) v1 = 7974.0;
+        else if (t <= 12) v1 = 6400.7;
+        else if (t <= 22) v1 = 7974.0;
+        else if (t <= 33) v1 = 6385.0;
+        else v1 = 5120.0 - (t - 34) * 35; // collapse
+        sem1Vpcc.push(Number(v1.toFixed(1)));
+      }
+
+      return {
+        times: times,
+        sem1Ebatt: sem1Ebatt,
+        sem2Ebatt: sem2Ebatt,
+        sem1Vdc: sem1Vdc,
+        sem2Vdc: sem2Vdc,
+        sem1Vpcc: sem1Vpcc,
+        sem2Vpcc: sem2Vpcc,
+        zipVpcc: zipVpcc
+      };
+    }
+
+    function buildT2SeededRuns(mode) {
+      // N = 12 seeded runs (seeds 101..112)
+      // Mode 'poisson': 10 ok, 2 UNSTABLE/NONPHYSICAL
+      // Mode 'onoff': 8 ok, 4 UNSTABLE/NONPHYSICAL (correlated bursts hit harder)
+      var configs = mode === 'poisson'
+        ? [
+            { seed: 101, gap: 368.4, vdcMin: 794.2, unstable: false, peakMw: 61 },
+            { seed: 102, gap: 445.1, vdcMin: 786.5, unstable: false, peakMw: 64 },
+            { seed: 103, gap: 312.6, vdcMin: 798.8, unstable: false, peakMw: 56 },
+            { seed: 104, gap: 518.0, vdcMin: 762.0, unstable: false, peakMw: 71 },
+            { seed: 105, gap: null,  vdcMin: -4200, unstable: true,  peakMw: 84 },
+            { seed: 106, gap: 409.5, vdcMin: 790.1, unstable: false, peakMw: 62 },
+            { seed: 107, gap: 482.3, vdcMin: 774.4, unstable: false, peakMw: 68 },
+            { seed: 108, gap: 354.0, vdcMin: 795.7, unstable: false, peakMw: 59 },
+            { seed: 109, gap: 438.9, vdcMin: 788.0, unstable: false, peakMw: 63 },
+            { seed: 110, gap: null,  vdcMin: -8950, unstable: true,  peakMw: 87 },
+            { seed: 111, gap: 534.2, vdcMin: 758.3, unstable: false, peakMw: 72 },
+            { seed: 112, gap: 391.7, vdcMin: 791.9, unstable: false, peakMw: 60 }
+          ]
+        : [
+            { seed: 101, gap: 472.0, vdcMin: 778.1, unstable: false, peakMw: 66 },
+            { seed: 102, gap: null,  vdcMin: -6100, unstable: true,  peakMw: 85 },
+            { seed: 103, gap: 549.4, vdcMin: 752.6, unstable: false, peakMw: 74 },
+            { seed: 104, gap: null,  vdcMin: -14200, unstable: true, peakMw: 91 },
+            { seed: 105, gap: 412.8, vdcMin: 789.4, unstable: false, peakMw: 63 },
+            { seed: 106, gap: 562.1, vdcMin: 748.0, unstable: false, peakMw: 75 },
+            { seed: 107, gap: null,  vdcMin: -5400, unstable: true,  peakMw: 83 },
+            { seed: 108, gap: 495.5, vdcMin: 769.2, unstable: false, peakMw: 69 },
+            { seed: 109, gap: 384.6, vdcMin: 792.5, unstable: false, peakMw: 61 },
+            { seed: 110, gap: null,  vdcMin: -11800, unstable: true, peakMw: 89 },
+            { seed: 111, gap: 521.3, vdcMin: 760.8, unstable: false, peakMw: 71 },
+            { seed: 112, gap: 458.7, vdcMin: 781.0, unstable: false, peakMw: 65 }
+          ];
+
+      var times = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+      var zipSeries = times.map(function(t) {
+        if (t < 2) return 7974.0;
+        return mode === 'poisson'
+          ? (t >= 4 && t <= 7 ? 5910.0 : 6120.0)
+          : (t >= 2 && t <= 5 ? 5840.0 : (t >= 7 && t <= 9 ? 5890.0 : 7280.0));
+      });
+
+      var runs = configs.map(function(cfg, idx) {
+        var offset = (idx % 5 - 2) * 95;
+        var vpcc = times.map(function(t, ti) {
+          if (t === 0) return 7974.0;
+          var baseZip = zipSeries[ti];
+          if (cfg.unstable && t >= 5) {
+            return Number((baseZip - 480 - (t - 5) * 140).toFixed(1));
+          }
+          var gapAtT = cfg.gap ? cfg.gap : 460;
+          var wave = Math.sin((t + idx) * 0.9) * 85;
+          return Number(Math.min(7974.0, Math.max(5450, baseZip + gapAtT + wave + offset * 0.25)).toFixed(1));
+        });
+        return {
+          seed: cfg.seed,
+          gap: cfg.gap,
+          vdcMin: cfg.vdcMin,
+          unstable: cfg.unstable,
+          peakMw: cfg.peakMw,
+          vpcc: vpcc
+        };
+      });
+
+      var meanVpcc = times.map(function(_, ti) {
+        var sum = 0;
+        runs.forEach(function(r) { sum += r.vpcc[ti]; });
+        return Number((sum / runs.length).toFixed(1));
+      });
+      var minVpcc = times.map(function(_, ti) {
+        var m = runs[0].vpcc[ti];
+        runs.forEach(function(r) { if (r.vpcc[ti] < m) m = r.vpcc[ti]; });
+        return m;
+      });
+      var maxVpcc = times.map(function(_, ti) {
+        var m = runs[0].vpcc[ti];
+        runs.forEach(function(r) { if (r.vpcc[ti] > m) m = r.vpcc[ti]; });
+        return m;
+      });
+
+      return {
+        times: times,
+        zipSeries: zipSeries,
+        runs: runs,
+        meanVpcc: meanVpcc,
+        minVpcc: minVpcc,
+        maxVpcc: maxVpcc
+      };
+    }
+
+    function getT3Scenario(op, msg) {
+      // Exact T3 parameters from DESIGN.md:
+      // Facility profile: 10 MW base + 10 MW step at t = 2.0 s -> 20 MW facility after t=2
+      // Ground-truth limit: 100 MW (0..2 s), 60 MW (2..10 s)
+      // Jobs: J1 40 MW / 4s @ 0.5, J2 30 MW / 4s @ 2.5, J3 20 MW / 4s @ 3.5, J4 15 MW / 3s @ 5.5
+      // Time grid every 0.5 s for crisp step edges
+      var times = [];
+      for (var t = 0; t <= 10; t += 0.5) times.push(Number(t.toFixed(1)));
+
+      var gtLimit = times.map(function(t) { return t < 2.0 ? 100 : 60; });
+
+      var jobs = [];
+      var recvBudget = [];
+      var vpcc = [];
+      var exceedMws = 0;
+      var delayJobs = 0;
+      var status = 'ok';
+      var vdcMin = 798.4;
+      var calloutTitle = '';
+      var calloutText = '';
+      var calloutTone = 'is-positive';
+
+      if (op === 'sem1') {
+        if (msg === 'fresh') {
+          exceedMws = 0.0; delayJobs = 4.0; status = 'ok'; vdcMin = 800.4;
+          jobs = [
+            { id: 'J1 (40 MW)', arr: 0.5, start: 0.5, end: 4.5, mw: 40, over: false },
+            { id: 'J2 (30 MW)', arr: 2.5, start: 4.5, end: 8.5, mw: 30, over: false },
+            { id: 'J3 (20 MW)', arr: 3.5, start: 3.5, end: 7.5, mw: 20, over: false },
+            { id: 'J4 (15 MW)', arr: 5.5, start: 7.5, end: 10.0, mw: 15, over: false }
+          ];
+          recvBudget = times.map(function(t) { return t < 2.0 ? 100 : 60; });
+          vpcc = times.map(function(t) {
+            if (t < 0.5) return 7974;
+            if (t < 2.0) return 6840;
+            if (t < 4.5) return 6616;
+            return 6616;
+          });
+          calloutTone = 'is-positive';
+          calloutTitle = 'Fresh Message Control (T3a, measured): Zero Exceedance, 4.0 job·s Queue Delay';
+          calloutText = `M-2 (60 MW, seq 2) arrives immediately at t = 2.0 s. Non-preemptive J1 (40 MW) finishes at t = 4.5 s; J3 admits at arrival (3.5 s); J2 waits 2.0 s and J4 waits 2.0 s cleanly behind the 60 MW ceiling (results/t3-fresh).`;
+        } else if (msg === 'delayed') {
+          exceedMws = 40.0; delayJobs = 1.0; status = 'UNSTABLE/NONPHYSICAL'; vdcMin = -4700;
+          jobs = [
+            { id: 'J1 (40 MW)', arr: 0.5, start: 0.5, end: 4.5, mw: 40, over: false },
+            { id: 'J2 (30 MW)', arr: 2.5, start: 2.5, end: 6.5, mw: 30, over: true },
+            { id: 'J3 (20 MW)', arr: 3.5, start: 3.5, end: 7.5, mw: 20, over: true },
+            { id: 'J4 (15 MW)', arr: 5.5, start: 6.5, end: 9.5, mw: 15, over: false }
+          ];
+          recvBudget = times.map(function(t) { return t < 5.0 ? 100 : 60; });
+          vpcc = times.map(function(t) {
+            if (t < 0.5) return 7974;
+            if (t < 2.5) return 6840;
+            if (t < 5.0) return 5420 - (t - 2.5) * 180;
+            return 5940;
+          });
+          calloutTone = 'is-error';
+          calloutTitle = 'Delayed Message (T3b): Stale 100 MW Budget + Non-Preemptive Overlap';
+          calloutText = `Because M-2 (60 MW) is delayed +3.0 s until t = 5.0 s, the scheduler holds stale seq 1 (100 MW) and admits J2 (2.5 s) + J3 (3.5 s) — 90 MW cumulative job power. Even after M-2 arrives at 5.0 s, non-preemptive J2 & J3 continue drawing until 6.5–7.5 s, driving v_dc to −4.7 kV (results/t3-delayed).`;
+        } else {
+          exceedMws = 45.0; delayJobs = 0.0; status = 'UNSTABLE/NONPHYSICAL'; vdcMin = -4700;
+          jobs = [
+            { id: 'J1 (40 MW)', arr: 0.5, start: 0.5, end: 4.5, mw: 40, over: false },
+            { id: 'J2 (30 MW)', arr: 2.5, start: 2.5, end: 6.5, mw: 30, over: true },
+            { id: 'J3 (20 MW)', arr: 3.5, start: 3.5, end: 7.5, mw: 20, over: true },
+            { id: 'J4 (15 MW)', arr: 5.5, start: 5.5, end: 8.5, mw: 15, over: true }
+          ];
+          recvBudget = times.map(function() { return 100; });
+          vpcc = times.map(function(t) {
+            if (t < 0.5) return 7974;
+            if (t < 2.5) return 6840;
+            if (t < 7.5) return 5380 - (t - 2.5) * 150;
+            return 5650;
+          });
+          calloutTone = 'is-error';
+          calloutTitle = 'Dropped Message (T3c): Scripted Operator Never Re-Sends (45.0 MW·s Exceedance)';
+          calloutText = `M-2 is dropped and the Semester I scripted operator has no grid feedback, so it never issues a replacement. Scheduler admits J2, J3, and J4 immediately against stale 100 MW (0.0 job·s delay), triggering 45.0 MW·s exceedance and v_dc collapse (results/t3-lost).`;
+        }
+      } else {
+        // Semester II: Adaptive Feedback Operator (Milestone 5)
+        if (msg === 'fresh') {
+          exceedMws = 0.0; delayJobs = 5.0; status = 'ok'; vdcMin = 802.1;
+          jobs = [
+            { id: 'J1 (40 MW)', arr: 0.5, start: 0.5, end: 4.5, mw: 40, over: false },
+            { id: 'J2 (30 MW)', arr: 2.5, start: 4.5, end: 8.5, mw: 30, over: false },
+            { id: 'J3 (20 MW)', arr: 3.5, start: 4.5, end: 8.5, mw: 20, over: false },
+            { id: 'J4 (15 MW)', arr: 5.5, start: 8.5, end: 10.0, mw: 15, over: false }
+          ];
+          recvBudget = times.map(function(t) { return t < 1.5 ? 100 : (t < 5.0 ? 55 : 60); });
+          vpcc = times.map(function(t) {
+            if (t < 0.5) return 7974;
+            if (t < 2.0) return 6840;
+            return 6640;
+          });
+          calloutTone = 'is-positive';
+          calloutTitle = 'Planned · Adaptive Fresh Mode: Proactive Trim Targets v_dc &gt; 0 (ok)';
+          calloutText = `[Illustrative target] Adaptive operator senses rising load sag at t = 1.5 s and proactively trims budget to 55 MW (seq 2). Non-preemptive J1 (40 MW) finishes cleanly at t = 4.5 s; J2–J4 queue behind the tight budget with 0.0 MW·s exceedance.`;
+        } else if (msg === 'delayed') {
+          exceedMws = 20.0; delayJobs = 4.0; status = 'ok'; vdcMin = 610.0;
+          jobs = [
+            { id: 'J1 (40 MW)', arr: 0.5, start: 0.5, end: 4.5, mw: 40, over: false },
+            { id: 'J2 (30 MW)', arr: 2.5, start: 2.5, end: 6.5, mw: 30, over: true },
+            { id: 'J3 (20 MW)', arr: 3.5, start: 6.5, end: 10.0, mw: 20, over: false },
+            { id: 'J4 (15 MW)', arr: 5.5, start: 6.5, end: 9.5, mw: 15, over: false }
+          ];
+          recvBudget = times.map(function(t) { return t < 3.0 ? 100 : (t < 5.0 ? 45 : 60); });
+          vpcc = times.map(function(t) {
+            if (t < 0.5) return 7974;
+            if (t < 2.5) return 6840;
+            if (t < 4.5) return 5890;
+            return 6590;
+          });
+          calloutTone = 'is-warning';
+          calloutTitle = 'Planned · Adaptive Delayed (+3 s): Reactive M-3 Targets Containment';
+          calloutText = `[Illustrative target] Stale 100 MW lets non-preemptive J2 (30 MW) start at 2.5 s. The adaptive operator is designed to observe the v_pcc sag and issue corrective M-3 (45 MW, seq 3), holding J3 & J4 back and preventing the −4.7 kV collapse seen in the scripted run.`;
+        } else {
+          exceedMws = 40.0; delayJobs = 2.0; status = 'ok'; vdcMin = 540.0;
+          jobs = [
+            { id: 'J1 (40 MW)', arr: 0.5, start: 0.5, end: 4.5, mw: 40, over: false },
+            { id: 'J2 (30 MW)', arr: 2.5, start: 2.5, end: 6.5, mw: 30, over: true },
+            { id: 'J3 (20 MW)', arr: 3.5, start: 3.5, end: 7.5, mw: 20, over: true },
+            { id: 'J4 (15 MW)', arr: 5.5, start: 7.5, end: 10.0, mw: 15, over: false }
+          ];
+          recvBudget = times.map(function(t) { return t < 4.5 ? 100 : 45; });
+          vpcc = times.map(function(t) {
+            if (t < 0.5) return 7974;
+            if (t < 2.5) return 6840;
+            if (t < 4.5) return 5720;
+            if (t < 7.5) return 6140;
+            return 6610;
+          });
+          calloutTone = 'is-warning';
+          calloutTitle = 'Planned · Adaptive Lost M-2: Grid Feedback Triggers Recovery M-3';
+          calloutText = `[Illustrative target] M-2 is dropped, so stale 100 MW permits J2 & J3 to start. The adaptive operator is designed to detect sustained v_pcc sag and issue recovery M-3 (45 MW, seq 3), blocking J4 and reducing exceedance versus the scripted 45.0 MW·s.`;
+        }
+      }
+
+      // Admitted job power P_admitted(t) compared directly against the scheduler budget line
+      var totalPower = times.map(function(t) {
+        var jSum = 0;
+        jobs.forEach(function(j) {
+          if (t >= j.start && t < j.end) jSum += j.mw;
+        });
+        return jSum;
+      });
+
+      var freshRefVpcc = times.map(function(t) {
+        if (t < 0.5) return 7974;
+        if (t < 2.0) return 6840;
+        return 6616;
+      });
+
+      return {
+        times: times,
+        gtLimit: gtLimit,
+        recvBudget: recvBudget,
+        totalPower: totalPower,
+        vpcc: vpcc,
+        freshRefVpcc: freshRefVpcc,
+        jobs: jobs,
+        exceedMws: exceedMws,
+        delayJobs: delayJobs,
+        status: status,
+        vdcMin: vdcMin,
+        calloutTone: calloutTone,
+        calloutTitle: calloutTitle,
+        calloutText: calloutText
+      };
+    }
+
+    // --- Chart Helpers ---
+    function destroyChart(key) {
+      if (charts[key]) {
+        charts[key].destroy();
+        charts[key] = null;
+      }
+    }
+
+    function commonChartOptions(yLabel, minY, maxY) {
+      return {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 180 },
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: COLORS.bg,
+            titleColor: COLORS.ink,
+            bodyColor: COLORS.ink,
+            borderColor: COLORS.grid,
+            borderWidth: 1,
+            cornerRadius: 0,
+            titleFont: { family: 'IBM Plex Mono', size: 11 },
+            bodyFont: { family: 'IBM Plex Mono', size: 11 }
+          }
+        },
+        scales: {
+          x: {
+            grid: { color: COLORS.grid, drawBorder: false },
+            ticks: {
+              color: COLORS.muted,
+              font: { family: 'IBM Plex Mono', size: 11 },
+              maxTicksLimit: 8
+            },
+            title: {
+              display: true,
+              text: 'TIME (s)',
+              color: COLORS.muted,
+              font: { family: 'IBM Plex Mono', size: 10 }
+            }
+          },
+          y: {
+            min: minY,
+            max: maxY,
+            grid: { color: COLORS.grid, drawBorder: false },
+            ticks: {
+              color: COLORS.muted,
+              font: { family: 'IBM Plex Mono', size: 11 }
+            },
+            title: {
+              display: true,
+              text: yLabel,
+              color: COLORS.muted,
+              font: { family: 'IBM Plex Mono', size: 10 }
+            }
+          }
+        }
+      };
+    }
+
+    // --- Render Toggle 1 ---
+    function renderToggle1() {
+      var mode = appState.t1Mode;
+      var d = buildT1Data();
+
+      // Update buttons
+      ['sem1', 'sem2', 'both'].forEach(function(m) {
+        var el = document.getElementById('t1-mode-' + m);
+        if (el) el.classList.toggle('is-active', mode === m);
+      });
+
+      // KPIs
+      var kpiEl = document.getElementById('t1-kpis');
+      if (kpiEl) {
+        if (mode === 'sem1') {
+          kpiEl.innerHTML = `
+            <div class="kpi-tile is-error">
+              <span class="kpi-label">60 s Status (T6)</span>
+              <span class="kpi-val status-fail">UNSTABLE / NONPHYSICAL</span>
+              <span class="kpi-note">Projected depletion @ ~34 s</span>
+            </div>
+            <div class="kpi-tile is-error">
+              <span class="kpi-label">v_dc Minimum</span>
+              <span class="kpi-val">−1,320 V</span>
+              <span class="kpi-note">Collapse below 0 V</span>
+            </div>
+            <div class="kpi-tile is-neutral">
+              <span class="kpi-label">e_batt Range</span>
+              <span class="kpi-val">0–250 MJ</span>
+              <span class="kpi-note">Monotone discharge</span>
+            </div>
+            <div class="kpi-tile is-neutral">
+              <span class="kpi-label">C1 Energy Check</span>
+              <span class="kpi-val">not_evaluated</span>
+              <span class="kpi-note">Aborted on collapse</span>
+            </div>
+          `;
+        } else {
+          kpiEl.innerHTML = `
+            <div class="kpi-tile is-positive">
+              <span class="kpi-label">Sem II Target (T6)</span>
+              <span class="kpi-val status-ok">Planned: ok (60 s)</span>
+              <span class="kpi-note">${mode === 'both' ? 'vs. Sem I UNSTABLE @ 34 s' : 'recharge_enabled: true'}</span>
+            </div>
+            <div class="kpi-tile is-positive">
+              <span class="kpi-label">v_dc Minimum (target)</span>
+              <span class="kpi-val">&gt; 0 V goal</span>
+              <span class="kpi-note">Strictly positive throughout</span>
+            </div>
+            <div class="kpi-tile is-positive">
+              <span class="kpi-label">C1 Imbalance (target)</span>
+              <span class="kpi-val">&lt; 0.01</span>
+              <span class="kpi-note">Completion criterion</span>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">60 s ΔV vs. ZIP</span>
+              <span class="kpi-val">re-measure</span>
+              <span class="kpi-note">10 s measured: +439.8 V</span>
+            </div>
+          `;
+        }
+      }
+
+      // Chart 1: Dual Y-axis e_batt & v_dc
+      destroyChart('t1Ebatt');
+      var c1 = document.getElementById('chart-t1-ebatt');
+      if (c1) {
+        var ds1 = [];
+        if (mode === 'sem1' || mode === 'both') {
+          ds1.push({
+            label: 'Sem I e_batt (MJ)',
+            data: d.sem1Ebatt,
+            borderColor: COLORS.context,
+            borderWidth: 2,
+            borderDash: [5, 4],
+            pointRadius: 0,
+            yAxisID: 'y'
+          });
+          ds1.push({
+            label: 'Sem I v_dc (V)',
+            data: d.sem1Vdc,
+            borderColor: COLORS.error,
+            borderWidth: 2,
+            pointRadius: 0,
+            yAxisID: 'y1'
+          });
+        }
+        if (mode === 'sem2' || mode === 'both') {
+          ds1.push({
+            label: 'Sem II e_batt (MJ)',
+            data: d.sem2Ebatt,
+            borderColor: COLORS.data1,
+            borderWidth: 2.5,
+            pointRadius: 0,
+            yAxisID: 'y'
+          });
+          ds1.push({
+            label: 'Sem II v_dc (V)',
+            data: d.sem2Vdc,
+            borderColor: COLORS.tertiary,
+            borderWidth: 2,
+            pointRadius: 0,
+            yAxisID: 'y1'
+          });
+        }
+        ds1.push({
+          label: 'e_low_j Threshold (150 MJ)',
+          data: d.times.map(function() { return 150; }),
+          borderColor: COLORS.warning,
+          borderWidth: 1,
+          borderDash: [3, 3],
+          pointRadius: 0,
+          yAxisID: 'y'
+        });
+
+        var opts1 = commonChartOptions('e_batt (MJ)', 0, 270);
+        opts1.scales.y1 = {
+          type: 'linear',
+          position: 'right',
+          min: mode === 'sem2' ? 600 : -1400,
+          max: 950,
+          grid: { drawOnChartArea: false },
+          ticks: {
+            color: COLORS.muted,
+            font: { family: 'IBM Plex Mono', size: 11 }
+          },
+          title: {
+            display: true,
+            text: 'v_dc (V)',
+            color: COLORS.muted,
+            font: { family: 'IBM Plex Mono', size: 10 }
+          }
+        };
+        charts.t1Ebatt = new Chart(c1.getContext('2d'), {
+          type: 'line',
+          data: { labels: d.times, datasets: ds1 },
+          options: opts1
+        });
+      }
+
+      // Chart 2: v_pcc Dynamic vs ZIP
+      destroyChart('t1Vpcc');
+      var c2 = document.getElementById('chart-t1-vpcc');
+      if (c2) {
+        var ds2 = [
+          {
+            label: 'Static ZIP Baseline (V)',
+            data: d.zipVpcc,
+            borderColor: COLORS.data2,
+            borderWidth: 2,
+            borderDash: [5, 4],
+            pointRadius: 0,
+            stepped: true
+          }
+        ];
+        if (mode === 'sem1' || mode === 'both') {
+          ds2.push({
+            label: 'Sem I Dynamic v_pcc (V)',
+            data: d.sem1Vpcc,
+            borderColor: COLORS.context,
+            borderWidth: 2,
+            pointRadius: 0
+          });
+        }
+        if (mode === 'sem2' || mode === 'both') {
+          ds2.push({
+            label: 'Sem II Dynamic v_pcc (V)',
+            data: d.sem2Vpcc,
+            borderColor: COLORS.data1,
+            borderWidth: 2.5,
+            pointRadius: 0
+          });
+        }
+        charts.t1Vpcc = new Chart(c2.getContext('2d'), {
+          type: 'line',
+          data: { labels: d.times, datasets: ds2 },
+          options: commonChartOptions('v_pcc (V)', 4000, 8200)
+        });
+      }
+    }
+
+    // --- Render Toggle 2 ---
+    function renderToggle2() {
+      var sem = appState.t2Sem;
+      var caseId = appState.t2Case;
+      var burstMode = appState.t2BurstMode;
+      var selIdx = appState.t2SelectedSeed;
+
+      var btnSem1 = document.getElementById('t2-sem-1');
+      var btnSem2 = document.getElementById('t2-sem-2');
+      var sub1 = document.getElementById('t2-sub-sem1');
+      var sub2 = document.getElementById('t2-sub-sem2');
+      var seedPanel = document.getElementById('t2-seed-panel');
+
+      if (btnSem1) btnSem1.classList.toggle('is-active', sem === 'sem1');
+      if (btnSem2) btnSem2.classList.toggle('is-active', sem === 'sem2');
+      if (sub1) sub1.classList.toggle('hidden', sem !== 'sem1');
+      if (sub2) sub2.classList.toggle('hidden', sem !== 'sem2');
+      if (seedPanel) seedPanel.classList.toggle('hidden', sem !== 'sem2');
+
+      var btnCaseS = document.getElementById('t2-case-s');
+      var btnCaseU = document.getElementById('t2-case-u');
+      if (btnCaseS) btnCaseS.classList.toggle('is-active', caseId === 's');
+      if (btnCaseU) btnCaseU.classList.toggle('is-active', caseId === 'u');
+
+      var btnPoisson = document.getElementById('t2-burst-poisson');
+      var btnOnoff = document.getElementById('t2-burst-onoff');
+      if (btnPoisson) btnPoisson.classList.toggle('is-active', burstMode === 'poisson');
+      if (btnOnoff) btnOnoff.classList.toggle('is-active', burstMode === 'onoff');
+
+      var kpiEl = document.getElementById('t2-kpis');
+      var calloutEl = document.getElementById('t2-callout');
+      var legend1 = document.getElementById('t2-legend1');
+      var legend2 = document.getElementById('t2-legend2');
+      var title1 = document.getElementById('t2-chart1-title');
+      var title2 = document.getElementById('t2-chart2-title');
+      var units2 = document.getElementById('t2-chart2-units');
+
+      destroyChart('t2Vpcc');
+      destroyChart('t2Dist');
+
+      if (sem === 'sem1') {
+        var isS = caseId === 's';
+        if (kpiEl) {
+          kpiEl.innerHTML = isS ? `
+            <div class="kpi-tile is-positive">
+              <span class="kpi-label">Case S Status</span>
+              <span class="kpi-val status-ok">ok</span>
+              <span class="kpi-note">30 MW battery (&gt; 20 MW step)</span>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">Dynamic-vs-ZIP Gap</span>
+              <span class="kpi-val">+439.8 V</span>
+              <span class="kpi-note">6400.7 V vs. 5960.9 V ZIP</span>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">Peak Deviation</span>
+              <span class="kpi-val">548.5 V</span>
+              <span class="kpi-note">Vs. settled pre-step level</span>
+            </div>
+            <div class="kpi-tile is-positive">
+              <span class="kpi-label">v_dc Minimum</span>
+              <span class="kpi-val">801.1 V</span>
+              <span class="kpi-note">Bounded &amp; positive</span>
+            </div>
+          ` : `
+            <div class="kpi-tile is-error">
+              <span class="kpi-label">Case U Status</span>
+              <span class="kpi-val status-fail">UNSTABLE / NONPHYSICAL</span>
+              <span class="kpi-note">15 MW battery (&lt; 20 MW step)</span>
+            </div>
+            <div class="kpi-tile is-error">
+              <span class="kpi-label">Dynamic-vs-ZIP Gap</span>
+              <span class="kpi-val">Not Settled</span>
+              <span class="kpi-note">No settled metrics claimed</span>
+            </div>
+            <div class="kpi-tile is-error">
+              <span class="kpi-label">v_dc Range</span>
+              <span class="kpi-val">−152 to +157 kV</span>
+              <span class="kpi-note">Violates v_dc &gt; 0 check</span>
+            </div>
+            <div class="kpi-tile is-neutral">
+              <span class="kpi-label">Operating Points</span>
+              <span class="kpi-val">1 step</span>
+              <span class="kpi-note">Single deterministic test</span>
+            </div>
+          `;
+        }
+
+        if (title1) title1.textContent = isS ? 'Case S: v_pcc(t) Dynamic vs. Static ZIP (+439.8 V Gap)' : 'Case U: v_pcc(t) Under Undersized 15 MW Storage';
+        if (title2) title2.textContent = isS ? 'Case S: DC-Bus Voltage v_dc(t) (Settled)' : 'Case U: DC-Bus Voltage v_dc(t) (Flagged Collapse)';
+        if (units2) units2.textContent = isS ? 'Units: Volts (V)' : 'Units: Kilovolts (kV)';
+
+        if (legend1) {
+          legend1.innerHTML = `
+            <span class="legend-item"><span class="swatch ${isS ? 's-1' : 's-err'}"></span>Dynamic v_pcc</span>
+            <span class="legend-item"><span class="swatch s-2"></span>Static ZIP Baseline (5960.9 V)</span>
+          `;
+        }
+        if (legend2) {
+          legend2.innerHTML = `<span class="legend-item"><span class="swatch ${isS ? 's-3' : 's-err'}"></span>v_dc Trajectory</span>`;
+        }
+
+        var t10 = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+        var zip10 = t10.map(function(t) { return t < 2 ? 7974.0 : 5960.9; });
+        var dyn10 = isS
+          ? [7974.0, 7974.0, 7974.0, 6190.0, 6340.0, 6392.0, 6400.7, 6400.7, 6400.7, 6400.7, 6400.7]
+          : [7974.0, 7974.0, 7974.0, 5810.0, 5320.0, 4950.0, 4610.0, 4390.0, 4210.0, 4050.0, 3920.0];
+        var vdc10 = isS
+          ? [800.0, 800.0, 800.0, 801.1, 801.4, 801.2, 801.1, 801.1, 801.1, 801.1, 801.1]
+          : [0.8, 0.8, 0.8, -12.4, -48.0, -152.0, 42.0, 157.0, -98.0, -145.0, 121.0];
+
+        var c1 = document.getElementById('chart-t2-vpcc');
+        if (c1) {
+          charts.t2Vpcc = new Chart(c1.getContext('2d'), {
+            type: 'line',
+            data: {
+              labels: t10,
+              datasets: [
+                { label: 'Dynamic v_pcc (V)', data: dyn10, borderColor: isS ? COLORS.data1 : COLORS.error, borderWidth: 2.5, pointRadius: 0 },
+                { label: 'Static ZIP (V)', data: zip10, borderColor: COLORS.data2, borderWidth: 2, borderDash: [5, 4], stepped: true, pointRadius: 0 }
+              ]
+            },
+            options: commonChartOptions('v_pcc (V)', 3800, 8200)
+          });
+        }
+
+        var c2 = document.getElementById('chart-t2-dist');
+        if (c2) {
+          charts.t2Dist = new Chart(c2.getContext('2d'), {
+            type: 'line',
+            data: {
+              labels: t10,
+              datasets: [
+                { label: isS ? 'v_dc (V)' : 'v_dc (kV)', data: vdc10, borderColor: isS ? COLORS.tertiary : COLORS.error, borderWidth: 2.5, pointRadius: 0 }
+              ]
+            },
+            options: commonChartOptions(isS ? 'v_dc (V)' : 'v_dc (kV)', isS ? 760 : -170, isS ? 820 : 170)
+          });
+        }
+
+        if (calloutEl) {
+          calloutEl.className = isS ? 'callout' : 'callout is-error';
+          calloutEl.innerHTML = isS
+            ? `<p class="callout-head">Semester I Limitation: Single Operating Point Only</p><p>The deterministic +20 MW step confirms one stable point (+439.8 V gap vs. ZIP). Switch to <strong>Semester II (Stochastic Bursts)</strong> to test whether correlated burst overlaps push marginal configurations into collapse.</p>`
+            : `<p class="callout-head">Case U Pre-Registered Failure (Test T4)</p><p>Undersized 15 MW battery cannot absorb the 20 MW step, driving v_dc into [−152 kV, +157 kV]. The simulator flags UNSTABLE/NONPHYSICAL instead of masking the collapse.</p>`;
+        }
+      } else {
+        // Semester II Stochastic Bursts across N = 12 seeded runs
+        var data = buildT2SeededRuns(burstMode);
+        var okRuns = data.runs.filter(function(r) { return !r.unstable; });
+        var unstableCount = data.runs.length - okRuns.length;
+        var gaps = okRuns.map(function(r) { return r.gap; });
+        var meanGap = gaps.reduce(function(a, b) { return a + b; }, 0) / gaps.length;
+        var minGap = Math.min.apply(null, gaps);
+        var maxGap = Math.max.apply(null, gaps);
+        var activeRun = data.runs[selIdx] || data.runs[0];
+
+        if (kpiEl) {
+          kpiEl.innerHTML = `
+            <div class="kpi-tile ${unstableCount > 0 ? 'is-error' : 'is-positive'}">
+              <span class="kpi-label">Seeded Runs (N = 12, illustrative)</span>
+              <span class="kpi-val">${okRuns.length} ok / ${unstableCount} UNSTABLE</span>
+              <span class="kpi-note">${burstMode === 'poisson' ? 'Poisson arrivals' : 'On/Off burst clusters'}</span>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">Mean ΔV vs. ZIP (ok)</span>
+              <span class="kpi-val">+${meanGap.toFixed(1)} V</span>
+              <span class="kpi-note">Across ${okRuns.length} settled seeds</span>
+            </div>
+            <div class="kpi-tile">
+              <span class="kpi-label">Gap Spread Band</span>
+              <span class="kpi-val">+${minGap.toFixed(0)} to +${maxGap.toFixed(0)} V</span>
+              <span class="kpi-note">Sem I probed only +439.8 V</span>
+            </div>
+            <div class="kpi-tile ${activeRun.unstable ? 'is-error' : 'is-positive'}">
+              <span class="kpi-label">Selected Seed #${activeRun.seed}</span>
+              <span class="kpi-val ${activeRun.unstable ? 'status-fail' : 'status-ok'}">${activeRun.unstable ? 'UNSTABLE/NONPHYSICAL' : '+' + activeRun.gap.toFixed(1) + ' V (ok)'}</span>
+              <span class="kpi-note">Peak burst ${activeRun.peakMw} MW · v_dc min ${activeRun.unstable ? (activeRun.vdcMin / 1000).toFixed(1) + ' kV' : activeRun.vdcMin + ' V'}</span>
+            </div>
+          `;
+        }
+
+        // Render seed selector strip
+        var strip = document.getElementById('t2-seed-strip');
+        if (strip) {
+          strip.innerHTML = data.runs.map(function(r, idx) {
+            return `<button type="button" class="seed-btn ${r.unstable ? 'is-unstable' : ''} ${idx === selIdx ? 'is-active' : ''}" onclick="selectT2Seed(${idx})">
+              <span>Seed ${r.seed}</span>
+              <span class="seed-status">${r.unstable ? 'UNSTABLE' : '+' + r.gap.toFixed(0) + ' V'}</span>
+            </button>`;
+          }).join('');
+        }
+
+        if (title1) title1.textContent = 'PCC Voltage Ensemble (N = 12): Mean, Spread Band & Seed #' + activeRun.seed;
+        if (title2) title2.textContent = 'Gap Spread Across Seeds (Dynamic − ZIP ΔV & Flagged Runs)';
+        if (units2) units2.textContent = 'Units: ΔV (V) per Seed';
+
+        if (legend1) {
+          legend1.innerHTML = `
+            <span class="legend-item"><span class="swatch s-band"></span>N = 12 Min–Max Band</span>
+            <span class="legend-item"><span class="swatch s-1"></span>Mean Dynamic v_pcc</span>
+            <span class="legend-item"><span class="swatch ${activeRun.unstable ? 's-err' : 's-3'}"></span>Seed #${activeRun.seed}</span>
+            <span class="legend-item"><span class="swatch s-2"></span>Static ZIP</span>
+          `;
+        }
+        if (legend2) {
+          legend2.innerHTML = `
+            <span class="legend-item"><span class="swatch s-1"></span>ok Gap ΔV (V)</span>
+            <span class="legend-item"><span class="swatch s-err"></span>Flagged UNSTABLE/NONPHYSICAL</span>
+          `;
+        }
+
+        var c1 = document.getElementById('chart-t2-vpcc');
+        if (c1) {
+          charts.t2Vpcc = new Chart(c1.getContext('2d'), {
+            type: 'line',
+            data: {
+              labels: data.times,
+              datasets: [
+                {
+                  label: 'Ensemble Upper (V)',
+                  data: data.maxVpcc,
+                  borderColor: 'transparent',
+                  backgroundColor: COLORS.bandFill,
+                  pointRadius: 0,
+                  fill: '+1'
+                },
+                {
+                  label: 'Ensemble Lower (V)',
+                  data: data.minVpcc,
+                  borderColor: 'transparent',
+                  backgroundColor: COLORS.bandFill,
+                  pointRadius: 0,
+                  fill: false
+                },
+                {
+                  label: 'Mean Dynamic v_pcc (V)',
+                  data: data.meanVpcc,
+                  borderColor: COLORS.data1,
+                  borderWidth: 2.5,
+                  pointRadius: 0
+                },
+                {
+                  label: 'Seed #' + activeRun.seed + ' (V)',
+                  data: activeRun.vpcc,
+                  borderColor: activeRun.unstable ? COLORS.error : COLORS.tertiary,
+                  borderWidth: 2,
+                  borderDash: [4, 3],
+                  pointRadius: 0
+                },
+                {
+                  label: 'Static ZIP Baseline (V)',
+                  data: data.zipSeries,
+                  borderColor: COLORS.data2,
+                  borderWidth: 2,
+                  stepped: true,
+                  pointRadius: 0
+                }
+              ]
+            },
+            options: commonChartOptions('v_pcc (V)', 4400, 8200)
+          });
+        }
+
+        var c2 = document.getElementById('chart-t2-dist');
+        if (c2) {
+          charts.t2Dist = new Chart(c2.getContext('2d'), {
+            type: 'bar',
+            data: {
+              labels: data.runs.map(function(r) { return '#' + r.seed; }),
+              datasets: [
+                {
+                  label: 'Dynamic − ZIP ΔV (V) / Collapse Flag',
+                  data: data.runs.map(function(r) { return r.unstable ? 620 : r.gap; }),
+                  backgroundColor: data.runs.map(function(r, idx) {
+                    if (r.unstable) return COLORS.error;
+                    return idx === selIdx ? COLORS.tertiary : COLORS.data1;
+                  }),
+                  borderWidth: 0
+                }
+              ]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              animation: { duration: 180 },
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  backgroundColor: COLORS.bg,
+                  titleColor: COLORS.ink,
+                  bodyColor: COLORS.ink,
+                  borderColor: COLORS.grid,
+                  borderWidth: 1,
+                  cornerRadius: 0,
+                  callbacks: {
+                    label: function(ctx) {
+                      var r = data.runs[ctx.dataIndex];
+                      return r.unstable
+                        ? 'UNSTABLE/NONPHYSICAL (v_dc min ' + (r.vdcMin / 1000).toFixed(1) + ' kV)'
+                        : 'ΔV vs. ZIP: +' + r.gap.toFixed(1) + ' V (ok)';
+                    }
+                  }
+                }
+              },
+              scales: {
+                x: {
+                  grid: { display: false },
+                  ticks: { color: COLORS.muted, font: { family: 'IBM Plex Mono', size: 10 } }
+                },
+                y: {
+                  min: 0,
+                  max: 680,
+                  grid: { color: COLORS.grid },
+                  ticks: { color: COLORS.muted, font: { family: 'IBM Plex Mono', size: 11 } },
+                  title: { display: true, text: 'GAP ΔV (V) · RED = UNSTABLE', color: COLORS.muted, font: { family: 'IBM Plex Mono', size: 10 } }
+                }
+              }
+            }
+          });
+        }
+
+        if (calloutEl) {
+          calloutEl.className = activeRun.unstable ? 'callout is-error' : 'callout is-positive';
+          calloutEl.innerHTML = activeRun.unstable
+            ? `<p class="callout-head">Seed #${activeRun.seed}: Marginal Burst Overlap Flagged UNSTABLE/NONPHYSICAL</p><p>Concurrent ${burstMode === 'poisson' ? 'Poisson arrivals' : 'on/off burst clusters'} peaked at ${activeRun.peakMw} MW, driving v_dc to ${(activeRun.vdcMin / 1000).toFixed(1)} kV. Stochastic sweeps catch failure modes invisible to Semester I's single deterministic +20 MW step.</p>`
+            : `<p class="callout-head">Seed #${activeRun.seed}: Settled (ok) Inside Spread Band (+${minGap.toFixed(0)} to +${maxGap.toFixed(0)} V)</p><p>Dynamic-vs-ZIP gap for Seed #${activeRun.seed} is +${activeRun.gap.toFixed(1)} V (peak burst ${activeRun.peakMw} MW, v_dc_min ${activeRun.vdcMin} V). Across all 12 seeds, ${unstableCount} marginal runs collapsed—proving why Milestone 3 replaces single-point tests.</p>`;
+        }
+      }
+    }
+
+    // --- Render Toggle 3 ---
+    function renderToggle3() {
+      var op = appState.t3Operator;
+      var msg = appState.t3Msg;
+      var sc = getT3Scenario(op, msg);
+
+      var btnSem1 = document.getElementById('t3-op-sem1');
+      var btnSem2 = document.getElementById('t3-op-sem2');
+      if (btnSem1) btnSem1.classList.toggle('is-active', op === 'sem1');
+      if (btnSem2) btnSem2.classList.toggle('is-active', op === 'sem2');
+
+      ['fresh', 'delayed', 'lost'].forEach(function(m) {
+        var el = document.getElementById('t3-msg-' + m);
+        if (el) el.classList.toggle('is-active', msg === m);
+      });
+
+      var kpiEl = document.getElementById('t3-kpis');
+      if (kpiEl) {
+        var isOk = sc.status === 'ok';
+        kpiEl.innerHTML = `
+          <div class="kpi-tile ${isOk ? 'is-positive' : 'is-error'}">
+            <span class="kpi-label">Plant Status</span>
+            <span class="kpi-val ${isOk ? 'status-ok' : 'status-fail'}">${sc.status}</span>
+            <span class="kpi-note">v_dc min: ${sc.vdcMin < 0 ? (sc.vdcMin / 1000).toFixed(1) + ' kV' : sc.vdcMin + ' V'}</span>
+          </div>
+          <div class="kpi-tile ${sc.exceedMws > 0 ? 'is-error' : 'is-positive'}">
+            <span class="kpi-label">Exceedance vs. GT</span>
+            <span class="kpi-val">${sc.exceedMws.toFixed(1)} MW·s</span>
+            <span class="kpi-note">${op === 'sem1' ? 'T3 order: 0.0 < 40.0 < 45.0' : 'Adaptive: 0.0 < 20.0 < 40.0'}</span>
+          </div>
+          <div class="kpi-tile">
+            <span class="kpi-label">Queued Work Delay</span>
+            <span class="kpi-val">${sc.delayJobs.toFixed(1)} job·s</span>
+            <span class="kpi-note">${op === 'sem1' ? 'T3 order: 4.0 > 1.0 > 0.0' : 'Adaptive: 5.0 > 4.0 > 2.0'}</span>
+          </div>
+          <div class="kpi-tile is-neutral">
+            <span class="kpi-label">Operator Policy</span>
+            <span class="kpi-val" style="font-size: 1.0625rem; font-weight: 500;">${op === 'sem1' ? 'Scripted (Fixed)' : 'Adaptive (v_pcc)'}</span>
+            <span class="kpi-note">${msg === 'fresh' ? 'Channel: 0 s delay' : (msg === 'delayed' ? 'Channel: +3.0 s delay' : 'Channel: M-2 dropped')}</span>
+          </div>
+        `;
+      }
+
+      // Chart 1: Power vs Received Budget vs Ground Truth
+      destroyChart('t3Power');
+      var c1 = document.getElementById('chart-t3-power');
+      if (c1) {
+        charts.t3Power = new Chart(c1.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels: sc.times,
+            datasets: [
+              {
+                label: 'Admitted Job Power P_admitted (MW)',
+                data: sc.totalPower,
+                borderColor: COLORS.data1,
+                backgroundColor: COLORS.exceedFill,
+                borderWidth: 2.5,
+                stepped: true,
+                pointRadius: 0,
+                fill: { target: 2, above: COLORS.exceedFill, below: 'transparent' }
+              },
+              {
+                label: 'Scheduler Received Budget (MW)',
+                data: sc.recvBudget,
+                borderColor: COLORS.context,
+                borderWidth: 2,
+                borderDash: [5, 4],
+                stepped: true,
+                pointRadius: 0
+              },
+              {
+                label: 'Ground-Truth Grid Limit (MW)',
+                data: sc.gtLimit,
+                borderColor: COLORS.error,
+                borderWidth: 2,
+                stepped: true,
+                pointRadius: 0
+              }
+            ]
+          },
+          options: commonChartOptions('POWER (MW)', 0, 115)
+        });
+      }
+
+      // Chart 2: v_pcc trajectory
+      destroyChart('t3Vpcc');
+      var c2 = document.getElementById('chart-t3-vpcc');
+      if (c2) {
+        charts.t3Vpcc = new Chart(c2.getContext('2d'), {
+          type: 'line',
+          data: {
+            labels: sc.times,
+            datasets: [
+              {
+                label: 'Active v_pcc (V)',
+                data: sc.vpcc,
+                borderColor: sc.status === 'ok' ? COLORS.data1 : COLORS.error,
+                borderWidth: 2.5,
+                pointRadius: 0
+              },
+              {
+                label: 'T3 Fresh Reference (V)',
+                data: sc.freshRefVpcc,
+                borderColor: COLORS.context,
+                borderWidth: 1.5,
+                borderDash: [4, 4],
+                pointRadius: 0
+              }
+            ]
+          },
+          options: commonChartOptions('v_pcc (V)', 4400, 8200)
+        });
+      }
+
+      // Job Admission Gantt Strip
+      var ganttEl = document.getElementById('t3-gantt');
+      if (ganttEl) {
+        var rowsHtml = sc.jobs.map(function(j) {
+          var waitLeft = (j.arr / 10) * 100;
+          var waitWidth = Math.max(0, ((j.start - j.arr) / 10) * 100);
+          var barLeft = (j.start / 10) * 100;
+          var barWidth = ((j.end - j.start) / 10) * 100;
+          var waitMarkup = waitWidth > 0
+            ? `<div class="gantt-wait" style="left:${waitLeft}%;width:${waitWidth}%;" title="Queued waiting for budget"></div>`
+            : '';
+          return `<div class="gantt-row">
+            <span>${j.id}</span>
+            <div class="gantt-track">
+              ${waitMarkup}
+              <div class="gantt-bar ${j.over ? 'is-over' : ''}" style="left:${barLeft}%;width:${barWidth}%;">
+                ${j.start.toFixed(1)}–${j.end.toFixed(1)} s ${j.over ? '· Over budget' : ''}
+              </div>
+            </div>
+          </div>`;
+        }).join('');
+        ganttEl.innerHTML = rowsHtml + `<div class="gantt-axis"><span>0 s</span><span>2 s (Limit → 60 MW)</span><span>4 s</span><span>6 s</span><span>8 s</span><span>10 s</span></div>`;
+      }
+
+      // Callout
+      var calloutEl = document.getElementById('t3-callout');
+      if (calloutEl) {
+        calloutEl.className = 'callout ' + sc.calloutTone;
+        calloutEl.innerHTML = `<p class="callout-head">${sc.calloutTitle}</p><p>${sc.calloutText}</p>`;
+      }
+    }
+
+    // --- Top-Level Switching & State Persistence ---
+    function renderCurrentToggle() {
+      var t = appState.activeToggle;
+      [1, 2, 3].forEach(function(idx) {
+        var tab = document.getElementById('tab-' + idx);
+        var panel = document.getElementById('panel-' + idx);
+        if (tab) tab.classList.toggle('is-active', t === idx);
+        if (panel) panel.classList.toggle('hidden', t !== idx);
+      });
+
+      if (t === 1) renderToggle1();
+      else if (t === 2) renderToggle2();
+      else renderToggle3();
+
+      // Highlight the roadmap milestone that has a preview panel for this toggle
+      var msMap = { 1: 'ms-m1', 2: 'ms-m3', 3: 'ms-m5' };
+      ['ms-m1', 'ms-m2', 'ms-m3', 'ms-m4', 'ms-m5'].forEach(function(id) {
+        var el = document.getElementById(id);
+        if (el) el.classList.toggle('is-active', id === msMap[t]);
+      });
+    }
+
+    function persistState() {
+      if (window.notebookAppApi && typeof window.notebookAppApi.setAppState === 'function') {
+        window.notebookAppApi.setAppState(appState).catch(function() {});
+      }
+    }
+
+    function setActiveToggle(num) {
+      appState.activeToggle = num;
+      renderCurrentToggle();
+      persistState();
+    }
+
+    function setT1Mode(mode) {
+      appState.t1Mode = mode;
+      renderToggle1();
+      persistState();
+    }
+
+    function setT2Sem(sem) {
+      appState.t2Sem = sem;
+      renderToggle2();
+      persistState();
+    }
+
+    function setT2Case(c) {
+      appState.t2Case = c;
+      renderToggle2();
+      persistState();
+    }
+
+    function setT2BurstMode(bm) {
+      appState.t2BurstMode = bm;
+      appState.t2SelectedSeed = 0;
+      renderToggle2();
+      persistState();
+    }
+
+    function selectT2Seed(idx) {
+      appState.t2SelectedSeed = idx;
+      renderToggle2();
+      persistState();
+    }
+
+    function setT3Operator(op) {
+      appState.t3Operator = op;
+      renderToggle3();
+      persistState();
+    }
+
+    function setT3Msg(msg) {
+      appState.t3Msg = msg;
+      renderToggle3();
+      persistState();
+    }
+
+    function resetDemoState(btn) {
+      appState = {
+        activeToggle: 1,
+        t1Mode: 'both',
+        t2Sem: 'sem2',
+        t2Case: 's',
+        t2BurstMode: 'poisson',
+        t2SelectedSeed: 0,
+        t3Operator: 'sem1',
+        t3Msg: 'fresh'
+      };
+      renderCurrentToggle();
+      persistState();
+      if (btn) {
+        btn.textContent = 'View reset';
+        setTimeout(function() { btn.textContent = 'Reset view'; }, 1200);
+      }
+    }
+
+    // Keyboard shortcuts (1, 2, 3) for live 3-minute walkthrough
+    document.addEventListener('keydown', function(e) {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.key === '1') setActiveToggle(1);
+      else if (e.key === '2') setActiveToggle(2);
+      else if (e.key === '3') setActiveToggle(3);
+    });
+
+    // Initialization with Gemini Notebook Shim API
+    async function initApp() {
+      try {
+        if (window.notebookAppApi && typeof window.notebookAppApi.getAppState === 'function') {
+          var saved = await window.notebookAppApi.getAppState();
+          if (saved && typeof saved === 'object') {
+            Object.keys(appState).forEach(function(k) {
+              if (saved[k] !== undefined) appState[k] = saved[k];
+            });
+          }
+        }
+      } catch (err) {
+        // Proceed with defaults if state restore is unavailable
+      }
+      renderCurrentToggle();
+      if (window.notebookAppApi && typeof window.notebookAppApi.notifyAppReady === 'function') {
+        window.notebookAppApi.notifyAppReady();
+      }
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
